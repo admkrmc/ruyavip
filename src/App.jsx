@@ -4,13 +4,14 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 import ErrorBoundary from './components/ErrorBoundary';
 import InstitutionSetup from './components/InstitutionSetup';
 import Login from './pages/Login';
+import Join from './pages/Join';
 import Dashboard from './pages/Dashboard';
 import { Button } from './components/ui/Button';
 
 const Main = () => {
-  const { currentUser, currentInstitution, loading, error, signOut } = useAuth();
+  const { currentUser, currentInstitution, billing, loading, error, signOut } = useAuth();
 
-  if (loading) {
+  if (loading || (currentInstitution && !billing && !error)) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center text-gray-600">
         <div className="w-16 h-16 border-4 border-purple-600 border-t-transparent rounded-full animate-spin mb-4"></div>
@@ -40,7 +41,9 @@ const App = () => (
     <Router>
       <AuthProvider>
         <Routes>
-          <Route path="/login" element={<Login />} />
+          <Route path="/login" element={<Login key="giris" />} />
+          <Route path="/kayit" element={<Login key="kayit" isNew />} />
+          <Route path="/davet/:institutionId/:code" element={<Join />} />
           <Route path="/dashboard" element={<Main />} />
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </Routes>

@@ -22,8 +22,11 @@ const PRIORITY = { normal: ['Normal', 'blue'], high: ['Yüksek', 'orange'], urge
 const STATUS = [{ value: 'published', label: 'Yayında' }, { value: 'draft', label: 'Taslak' }];
 
 const Announcements = () => {
-  const { currentInstitution } = useAuth();
-  const { data, loading, error, add, update, remove } = useFirestore('announcements', { orderBy: ['date', 'desc'], limit: 200 });
+  const { currentInstitution, isManager } = useAuth();
+  // Çalışan yalnızca yayındakileri okuyabilir
+  const { data: list, loading, error, add, update, remove } = useFirestore('announcements',
+    isManager ? { orderBy: ['date', 'desc'], limit: 200 } : { where: [['status', '==', 'published']] });
+  const data = [...list].sort((a, b) => b.date.localeCompare(a.date));
   const { form, field, toggle, errors, reset, validate } = useForm(EMPTY, validationSchemas.announcement);
   const { confirm, run, dialog } = useDialog();
   const [search, setSearch] = useState('');
@@ -43,8 +46,8 @@ const Announcements = () => {
 
   return (
     <div className="space-y-6 animate-fadeIn">
-      <PageHeader title="Duyurular" description="Duyuruları kaydedin, WhatsApp üzerinden paylaşın">
-        <Button icon={Plus} onClick={() => open()}>Yeni Duyuru</Button>
+      <PageHeader title="Duyurular" description={isManager ? 'Duyuruları kaydedin, WhatsApp üzerinden paylaşın' : 'Kurumunuzun yayındaki duyuruları'}>
+        {isManager && <Button icon={Plus} onClick={() => open()}>Yeni Duyuru</Button>}
       </PageHeader>
 
       <StatTiles items={[
@@ -77,7 +80,7 @@ const Announcements = () => {
               </div>
               <p className="text-gray-700 text-sm whitespace-pre-line">{a.content}</p>
               <div className="flex flex-wrap gap-2">{a.targetAudience.map((t) => <Badge key={t} tone="purple">{t}</Badge>)}</div>
-              <div className="flex items-center gap-2 pt-3 border-t border-gray-100">
+              {isManager && <div className="flex items-center gap-2 pt-3 border-t border-gray-100">
                 {a.status === 'draft'
                   ? <Button size="sm" variant="success" icon={Send} onClick={() => run(() => update(a.id, { status: 'published', date: today() }))}>Yayınla</Button>
                   : <Button size="sm" variant="outline" icon={MessageSquare} onClick={() => openWhatsApp('', `*${a.title}*\n\n${a.content}\n\n${currentInstitution.name}`)}>WhatsApp ile Paylaş</Button>}
@@ -86,7 +89,7 @@ const Announcements = () => {
                 <IconButton icon={Trash2} label="Sil" className="text-red-600 hover:bg-red-50" onClick={() => confirm({
                   title: 'Duyuruyu Sil', message: `"${a.title}" kalıcı olarak silinecek.`, action: () => remove(a.id)
                 })} />
-              </div>
+              </div>}
             </Card>
           ))}
         </div>

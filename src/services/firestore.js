@@ -6,7 +6,7 @@
  */
 import {
   collection, doc, getDoc, getDocs, addDoc, setDoc, updateDoc, deleteDoc,
-  query, where, orderBy, limit, onSnapshot, writeBatch, serverTimestamp
+  query, where, orderBy, limit, onSnapshot, writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField
 } from 'firebase/firestore';
 import { db } from '../firebase/config';
 
@@ -49,6 +49,15 @@ export const getById = async (path, id) => {
 
 export const subscribe = (path, onData, onError, options) =>
   onSnapshot(buildQuery(path, options), (snap) => onData(snap.docs.map(toRecord)), onError);
+
+/** Tek belgeyi canlı dinler; belge yoksa null verir. */
+export const subscribeDoc = (path, id, onData, onError) =>
+  onSnapshot(doc(db, path, id), (snap) => onData(snap.exists() ? toRecord(snap) : null), onError);
+
+// Belge alanlarında kullanılan özel değerler
+export const listAdd = arrayUnion;
+export const listRemove = arrayRemove;
+export const removeField = deleteField;
 
 export const create = async (path, data) => {
   const ref = await addDoc(collection(db, path), {

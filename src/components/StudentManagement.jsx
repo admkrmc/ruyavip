@@ -11,8 +11,10 @@ import { useFirestore } from '../hooks/useFirestore';
 import { useForm } from '../hooks/useForm';
 import { useDialog } from '../hooks/useDialog';
 import { validationSchemas } from '../utils/validation';
+import { extraSeatPrice } from '../utils/billing';
+import { listAdd, listRemove } from '../services/firestore';
 import { calculateAge, formatDate } from '../utils/dateHelpers';
-import { byName, downloadCsv, matches, normalizePhone, today, toOptions } from '../utils/helpers';
+import { byName, downloadCsv, matches, money, normalizePhone, today, toOptions } from '../utils/helpers';
 
 const EMPTY = {
   name: '', birthDate: '', className: '', parent: '', phone: '', address: '', allergies: '', notes: '', status: 'active'
@@ -20,8 +22,8 @@ const EMPTY = {
 const STATUS = [{ value: 'active', label: 'Aktif' }, { value: 'passive', label: 'Pasif' }];
 
 const StudentManagement = () => {
-  const { currentInstitution } = useAuth();
-  const { data: students, loading, error, update, newId, batch } = useFirestore('students');
+  const { currentInstitution, billing } = useAuth();
+  const { data: students, loading, error, newId, batch } = useFirestore('students');
   const { data: parents, loading: parentsLoading } = useFirestore('parents');
   const { form, field, reset, validate } = useForm(EMPTY, validationSchemas.student);
   const { confirm, dialog } = useDialog();
@@ -46,15 +48,31 @@ const StudentManagement = () => {
 
   const open = (student) => { reset({ ...EMPTY, ...student }); setEditing(student || {}); };
 
+  // Aktif öğrenci sayısı kurumun öğrenci hakkıyla sınırlıdır; güvenlik kuralları da aynı listeyi denetler.
+  const seatOp = (id, isActive) => ({
+    type: 'update', path: 'billing', id: currentInstitution.id, data: { activeIds: isActive ? listAdd(id) : listRemove(id) }
+  });
+  const checkSeat = () => {
+    if (billing.left > 0) return;
+    const full = `Öğrenci hakkınız doldu (${billing.used}/${billing.seats}).`;
+    const next = billing.trial
+      ? 'Deneme süresinde daha fazla aktif öğrenci eklenemez.'
+      : `Ek öğrenci dönem sonuna kadar ${money(extraSeatPrice(billing.validUntil))}. Aboneliğim sayfasına bakın.`;
+    throw Object.assign(new Error('seats'), { userMessage: `${full} ${next} Ayrılan bir öğrenciyi pasif yaparak da yer açabilirsiniz.` });
+  };
+
   const save = async () => {
     if (!validate()) return false;
-    if (editing.id) return update(editing.id, form);
+    const id = editing.id || newId();
+    const isActive = form.status === 'active';
+    if (isActive && !billing.activeIds.includes(id)) checkSeat();
+    const seat = seatOp(id, isActive);
+    if (editing.id) return batch([{ type: 'update', id, data: form }, seat]);
 
     // Yeni öğrenci: velisi telefonla eşleşiyorsa bağla, yoksa veli kaydını da oluştur.
-    const id = newId();
     const parent = parents.find((p) => normalizePhone(p.phone) === normalizePhone(form.phone));
     await batch([
-      { type: 'set', id, data: form },
+      { type: 'set', id, data: form }, seat,
       parent
         ? { type: 'update', collection: 'parents', id: parent.id, data: { studentIds: [...parent.studentIds, id] } }
         : {
@@ -68,7 +86,7 @@ const StudentManagement = () => {
     title: 'Öğrenciyi Sil',
     message: `${student.name} kalıcı olarak silinecek. Okuldan ayrılan öğrenciler için silmek yerine durumu "Pasif" yapmanız önerilir.`,
     action: () => batch([
-      { type: 'delete', id: student.id },
+      { type: 'delete', id: student.id }, seatOp(student.id, false),
       ...parents.filter((p) => p.studentIds.includes(student.id)).map((p) => ({
         type: 'update', collection: 'parents', id: p.id, data: { studentIds: p.studentIds.filter((x) => x !== student.id) }
       }))

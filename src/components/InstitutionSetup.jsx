@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { Input } from './ui/Input';
 import { Button } from './ui/Button';
 import { ClassListEditor } from './InstitutionForm';
+import { TRIAL_DAYS, TRIAL_SEATS } from '../utils/billing';
 import { errorMessage } from '../utils/errors';
 
 /** İlk girişte, henüz kurumu olmayan yöneticiye gösterilir. */
@@ -35,7 +36,8 @@ const InstitutionSetup = () => {
         <div>
           <Building2 className="w-10 h-10 text-purple-600 mb-3" />
           <h1 className="text-2xl font-bold text-gray-800">Kurumunuzu oluşturun</h1>
-          <p className="text-gray-600 mt-1">{currentUser.email} hesabına bağlı bir kurum yok. Bilgileri sonra değiştirebilirsiniz.</p>
+          <p className="text-gray-600 mt-1">{currentUser.email} hesabına bağlı bir kurum yok. {TRIAL_DAYS} gün boyunca {TRIAL_SEATS} öğrenciye kadar ücretsiz deneyin, kart gerekmez.</p>
+          <p className="text-gray-600 mt-2">Bir kurumda çalışıyorsanız kurum açmayın; müdürünüzün gönderdiği davet bağlantısını açın.</p>
         </div>
         <Input label="Kurum adı" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} placeholder="Örn: Rüya Anaokulu" required />
         <ClassListEditor classes={classes} onChange={setClasses} />

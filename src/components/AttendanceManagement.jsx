@@ -29,7 +29,7 @@ const NoteInput = ({ initial, onSave, label }) => {
 };
 
 const AttendanceManagement = () => {
-  const { currentInstitution } = useAuth();
+  const { currentInstitution, isManager } = useAuth();
   const [date, setDate] = useState(today);
   const { data: students, loading: studentsLoading, error: studentsError } = useFirestore('students');
   const { data: records, loading, error, set, update, remove, batch, getAll } = useFirestore('attendance', { where: [['date', '==', date]] });
@@ -86,7 +86,7 @@ const AttendanceManagement = () => {
   return (
     <div className="space-y-6 animate-fadeIn">
       <PageHeader title="Yoklama" description={formatDate(date, 'full')}>
-        <Button variant="outline" icon={Download} onClick={exportMonth}>Aylık Rapor</Button>
+        {isManager && <Button variant="outline" icon={Download} onClick={exportMonth}>Aylık Rapor</Button>}
         <Button icon={CheckCircle} onClick={markAll} disabled={loading || !unmarked.length}>Kalanlar Mevcut</Button>
       </PageHeader>
 

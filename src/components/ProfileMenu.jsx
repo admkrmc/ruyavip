@@ -3,7 +3,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { Building2, Check, LogOut, Settings } from 'lucide-react';
 
 const ProfileMenu = ({ onClose, onOpenSettings }) => {
-  const { institutions, currentInstitution, switchInstitution, signOut } = useAuth();
+  const { institutions, currentInstitution, switchInstitution, signOut, isManager } = useAuth();
 
   return (
     <>
@@ -25,9 +25,9 @@ const ProfileMenu = ({ onClose, onOpenSettings }) => {
           </div>
         </div>
         <div className="p-2">
-          <button onClick={() => { onOpenSettings(); onClose(); }} className="w-full flex items-center gap-2 px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg">
+          {isManager && <button onClick={() => { onOpenSettings(); onClose(); }} className="w-full flex items-center gap-2 px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg">
             <Settings className="w-5 h-5" /> Kurum Ayarları
-          </button>
+          </button>}
           <button onClick={signOut} className="w-full flex items-center gap-2 px-4 py-2 text-red-600 hover:bg-red-50 rounded-lg">
             <LogOut className="w-5 h-5" /> Çıkış Yap
           </button>

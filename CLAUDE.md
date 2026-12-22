@@ -1,26 +1,33 @@
-# Rüya VİP – Güncel Durum (22 Aralık 2026)
+# Bridgy VIP (eski adı Rüya VİP) – Güncel Durum (22 Aralık 2026)
 
 > Bu bölüm geçerlidir. Aşağıdaki "Eski Notlar" Aralık 2025'ten kalmadır; oradaki "%100 tamamlandı"
 > ifadesi yalnızca ekran tasarımları içindi, modüllerin çoğu sahte veriyle çalışıyordu.
 
 ## Kapsam (ilk sürüm)
-- Yalnızca **yönetici** girişi. Bir yönetici **birden fazla kurum** yönetebilir.
+- Roller: **owner** (kurucu), **manager** (müdür), **teacher** (çalışan; yalnızca kendi sınıflarında yoklama ve rapor). Bir kişi birden fazla kurumda olabilir. Veli girişi yok.
+- Kayıt (`/kayit`) açıktır; her yeni kurum 14 gün, 50 öğrencilik deneme alır. Bir kişinin art arda deneme kurumu açması henüz engellenmiyor.
+- Kişiler davet bağlantısıyla katılır (`/davet/{kurum}/{kod}`, 7 gün, tek kullanım). E-posta gönderilmez.
+- **Kartla ödeme yok.** Aboneliğim sayfası yalnızca durum ve fiyat gösterir. Paket şimdilik Firebase konsolunda `billing/{kurumId}` belgesinden (`plan: yearly`, `seats`, `validUntil`) açılır.
 - Veritabanına bağlı modüller: panel, öğrenci, veli, personel/izin, yoklama, günlük rapor, ödeme, duyuru, yemek menüsü, kurum ayarları.
 - Menüden gizli, hâlâ sahte verili: MessagingSystem, Gallery, ApprovalSystem, MedicineTracking, ShuttleTracking, Newsletter, Analytics.
   Birini açmak için `useFirestore`'a bağlayıp `src/pages/Dashboard.jsx` içindeki `MENU`'ye ekleyin.
 - SMS, e-posta ve bildirim altyapısı yok. Mesajlar WhatsApp'ta hazır açılır, göndermeyi kullanıcı yapar.
 
 ## Mimari
-- Veri yolu: `institutions/{kurumId}/{koleksiyon}/{belge}`; kurum belgesi `{ name, classes[], adminIds[] }`.
+- Veri yolu: `institutions/{kurumId}/{koleksiyon}/{belge}`; kurum belgesi `{ name, classes[], memberIds[], members{uid: {role, classes, name, email}} }`.
+- Öğrenci hakkı `billing/{kurumId}.activeIds` listesidir: öğrenci aktif olurken aynı batch içinde listeye eklenir, kurallar ikisinin tutarlı olmasını ve `seats` sınırını zorunlu kılar.
+- Üye değişikliğinde `lastChange` alanı değişen kişinin kimliğidir; kurallar başka üyeye dokunulmadığını bununla denetler.
+- Fiyat ve süre hesabı `utils/billing.js`, uygulama adı `src/brand.js` içindedir.
 - `hooks/useFirestore(ad, sorgu)` aktif kuruma göre canlı dinler. Bileşenler `services/firestore`'u doğrudan kullanmaz.
 - Formlar: `useForm` + `ui/FormModal`. Onay/hata pencereleri: `useDialog`. Ortak parçalar: `ui/Page`.
 - Yoklama ve rapor kimliği `{tarih}_{öğrenciId}`: aynı güne ikinci kayıt oluşmaz.
 - Ödeme durumu saklanmaz, vade tarihinden hesaplanır (`utils/helpers.paymentStatus`).
-- Yetki `firestore.rules` içindedir. `adminIds` yalnızca Firebase konsolundan değişir (ikinci yönetici böyle eklenir).
+- Yetki `firestore.rules` içindedir; çalışan sorgularına sınıf filtresini `useFirestore` ekler.
 
 ## Komutlar
 - `npm run dev` gerçek Firebase'e bağlanır.
 - `npm run emulators` + `npm run dev:test`: canlı veriye dokunmadan yerel deneme (Java 11+ gerekir).
+- `node --test tests/billing.test.js`: fiyat ve süre hesabı testleri.
 - `npm run test:rules`: güvenlik kuralı testleri. Kuralları değiştirince mutlaka çalıştırın.
 - `firebase deploy --only firestore:rules`: kuralları yayınlar. `main` dalına push siteyi yayınlar.
 

@@ -17,7 +17,7 @@ const DIETS = toOptions(['Vejetaryen', 'Vegan', 'Glutensiz', 'Laktozsuz', 'Helal
 const EMPTY = { items: '', calories: '', allergens: [], dietaryOptions: [] };
 
 const FoodMenu = () => {
-  const { currentInstitution } = useAuth();
+  const { currentInstitution, isManager } = useAuth();
   const [weekOffset, setWeekOffset] = useState(0);
   const monday = addDays(getWeekStart(), weekOffset * 7);
   const days = [0, 1, 2, 3, 4].map((i) => formatDateInput(addDays(monday, i)));
@@ -91,17 +91,17 @@ const FoodMenu = () => {
                     const meal = mealOf(d, key);
                     return (
                       <td key={key} className="p-2">
-                        <button type="button" onClick={() => open(d, key)} aria-label={`${dayName(d)} ${label} ${meal ? 'düzenle' : 'ekle'}`} className="group w-full text-left p-2 rounded-lg hover:bg-gray-100">
+                        <button type="button" disabled={!isManager} onClick={() => open(d, key)} aria-label={`${dayName(d)} ${label} ${meal ? 'düzenle' : 'ekle'}`} className="group w-full text-left p-2 rounded-lg enabled:hover:bg-gray-100">
                           {meal ? (
                             <span className="space-y-2 block">
-                              <span className="block text-sm text-gray-700">{meal.items.join(', ')} <Edit2 size={12} className="inline text-gray-400" /></span>
+                              <span className="block text-sm text-gray-700">{meal.items.join(', ')} {isManager && <Edit2 size={12} className="inline text-gray-400" />}</span>
                               <span className="flex flex-wrap gap-1">
                                 {meal.calories > 0 && <Badge tone="orange">{meal.calories} kcal</Badge>}
                                 {meal.allergens.map((a) => <Badge key={a} tone="red">{a}</Badge>)}
                                 {meal.dietaryOptions.map((o) => <Badge key={o} tone="green">{o}</Badge>)}
                               </span>
                             </span>
-                          ) : <span className="flex items-center gap-1 text-sm text-gray-400"><Plus size={14} /> Ekle</span>}
+                          ) : <span className="flex items-center gap-1 text-sm text-gray-400">{isManager ? <><Plus size={14} /> Ekle</> : '-'}</span>}
                         </button>
                       </td>
                     );

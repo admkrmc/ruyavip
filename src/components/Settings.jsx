@@ -11,7 +11,7 @@ import { PageHeader } from './ui/Page';
 import { ClassListEditor } from './InstitutionForm';
 
 const Settings = () => {
-  const { currentInstitution, updateInstitution, createInstitution } = useAuth();
+  const { currentInstitution, updateInstitution, createInstitution, role } = useAuth();
   const { data: students, loading } = useFirestore('students');
   const { notify, run, dialog } = useDialog();
   const [name, setName] = useState(currentInstitution.name);
@@ -33,7 +33,7 @@ const Settings = () => {
   return (
     <div className="space-y-6 animate-fadeIn">
       <PageHeader title="Kurum Ayarları" description="Kurum adı ve sınıflar">
-        <Button variant="outline" icon={Plus} onClick={() => { setNewName(''); setNewError(''); setNewOpen(true); }}>Yeni Kurum</Button>
+        {role === 'owner' && <Button variant="outline" icon={Plus} onClick={() => { setNewName(''); setNewError(''); setNewOpen(true); }}>Yeni Kurum</Button>}
       </PageHeader>
 
       <Card>
@@ -60,7 +60,7 @@ const Settings = () => {
         }}
       >
         <Input label="Kurum adı" value={newName} maxLength={100} error={newError} onChange={(e) => setNewName(e.target.value)} required />
-        <p className="text-sm text-gray-500">Yeni kurumun kayıtları mevcut kurumdan tamamen ayrı tutulur.</p>
+        <p className="text-sm text-gray-500">Yeni kurumun kayıtları ve aboneliği mevcut kurumdan tamamen ayrıdır.</p>
       </FormModal>
       {dialog}
     </div>
