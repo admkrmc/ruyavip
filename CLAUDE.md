@@ -29,7 +29,9 @@
 - `npm run emulators` + `npm run dev:test`: canlı veriye dokunmadan yerel deneme (Java 11+ gerekir).
 - `node --test tests/billing.test.js`: fiyat ve süre hesabı testleri.
 - `npm run test:rules`: güvenlik kuralı testleri. Kuralları değiştirince mutlaka çalıştırın.
-- `firebase deploy --only firestore:rules`: kuralları yayınlar. `main` dalına push siteyi yayınlar.
+- **Yayın:** https://ruyavip-free.web.app. `npm run build` sonra `firebase deploy --only hosting,firestore:rules --project ruyavip-free --account <proje sahibi>`. Veritabanı europe-west3 konumundadır.
+- Netlify (nimble-truffle-0d4150) `main` push'unda derlenir ama `VITE_FIREBASE_*` değişkenleri tanımlı olmadığı için boş açılır. tadpop.site alan adı artık bizde değil.
+- `firebase deploy --dry-run` veritabanı yoksa gerçekten oluşturur; deneme amaçlı kullanmayın.
 
 ---
 
