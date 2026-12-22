@@ -1,3 +1,33 @@
+# Rüya VİP – Güncel Durum (22 Aralık 2026)
+
+> Bu bölüm geçerlidir. Aşağıdaki "Eski Notlar" Aralık 2025'ten kalmadır; oradaki "%100 tamamlandı"
+> ifadesi yalnızca ekran tasarımları içindi, modüllerin çoğu sahte veriyle çalışıyordu.
+
+## Kapsam (ilk sürüm)
+- Yalnızca **yönetici** girişi. Bir yönetici **birden fazla kurum** yönetebilir.
+- Veritabanına bağlı modüller: panel, öğrenci, veli, personel/izin, yoklama, günlük rapor, ödeme, duyuru, yemek menüsü, kurum ayarları.
+- Menüden gizli, hâlâ sahte verili: MessagingSystem, Gallery, ApprovalSystem, MedicineTracking, ShuttleTracking, Newsletter, Analytics.
+  Birini açmak için `useFirestore`'a bağlayıp `src/pages/Dashboard.jsx` içindeki `MENU`'ye ekleyin.
+- SMS, e-posta ve bildirim altyapısı yok. Mesajlar WhatsApp'ta hazır açılır, göndermeyi kullanıcı yapar.
+
+## Mimari
+- Veri yolu: `institutions/{kurumId}/{koleksiyon}/{belge}`; kurum belgesi `{ name, classes[], adminIds[] }`.
+- `hooks/useFirestore(ad, sorgu)` aktif kuruma göre canlı dinler. Bileşenler `services/firestore`'u doğrudan kullanmaz.
+- Formlar: `useForm` + `ui/FormModal`. Onay/hata pencereleri: `useDialog`. Ortak parçalar: `ui/Page`.
+- Yoklama ve rapor kimliği `{tarih}_{öğrenciId}`: aynı güne ikinci kayıt oluşmaz.
+- Ödeme durumu saklanmaz, vade tarihinden hesaplanır (`utils/helpers.paymentStatus`).
+- Yetki `firestore.rules` içindedir. `adminIds` yalnızca Firebase konsolundan değişir (ikinci yönetici böyle eklenir).
+
+## Komutlar
+- `npm run dev` gerçek Firebase'e bağlanır.
+- `npm run emulators` + `npm run dev:test`: canlı veriye dokunmadan yerel deneme (Java 11+ gerekir).
+- `npm run test:rules`: güvenlik kuralı testleri. Kuralları değiştirince mutlaka çalıştırın.
+- `firebase deploy --only firestore:rules`: kuralları yayınlar. `main` dalına push siteyi yayınlar.
+
+---
+
+# Eski Notlar (Aralık 2025)
+
 # 🤖 Claude Code - Rüya VİP Geliştirme Notları
 
 ## 📅 Son Güncelleme: 11 Aralık 2025 - 18:00

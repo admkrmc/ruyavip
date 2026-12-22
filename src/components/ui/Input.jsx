@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 export const Input = ({
   label,
@@ -12,10 +12,11 @@ export const Input = ({
   className = '',
   ...props
 }) => {
+  const id = useId();
   return (
     <div className={`w-full ${className}`}>
       {label && (
-        <label className="block text-sm font-medium text-gray-700 mb-2">
+        <label htmlFor={id} className="block text-sm font-medium text-gray-700 mb-2">
           {label}
           {required && <span className="text-red-500 ml-1">*</span>}
         </label>
@@ -27,6 +28,7 @@ export const Input = ({
           </div>
         )}
         <input
+          id={id}
           type={type}
           value={value}
           onChange={onChange}
@@ -60,15 +62,17 @@ export const Select = ({
   required = false,
   className = ''
 }) => {
+  const id = useId();
   return (
     <div className={`w-full ${className}`}>
       {label && (
-        <label className="block text-sm font-medium text-gray-700 mb-2">
+        <label htmlFor={id} className="block text-sm font-medium text-gray-700 mb-2">
           {label}
           {required && <span className="text-red-500 ml-1">*</span>}
         </label>
       )}
       <select
+        id={id}
         value={value}
         onChange={onChange}
         className={`
@@ -104,15 +108,17 @@ export const TextArea = ({
   rows = 4,
   className = ''
 }) => {
+  const id = useId();
   return (
     <div className={`w-full ${className}`}>
       {label && (
-        <label className="block text-sm font-medium text-gray-700 mb-2">
+        <label htmlFor={id} className="block text-sm font-medium text-gray-700 mb-2">
           {label}
           {required && <span className="text-red-500 ml-1">*</span>}
         </label>
       )}
       <textarea
+        id={id}
         value={value}
         onChange={onChange}
         placeholder={placeholder}

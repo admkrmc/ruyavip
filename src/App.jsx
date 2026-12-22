@@ -2,48 +2,51 @@ import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import ErrorBoundary from './components/ErrorBoundary';
+import InstitutionSetup from './components/InstitutionSetup';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
+import { Button } from './components/ui/Button';
 
-// Protected Route component
-const ProtectedRoute = ({ children }) => {
-  const { currentUser, loading } = useAuth();
+const Main = () => {
+  const { currentUser, currentInstitution, loading, error, signOut } = useAuth();
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center">
-          <div className="w-16 h-16 border-4 border-purple-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-gray-600">Yükleniyor...</p>
+      <div className="min-h-screen flex flex-col items-center justify-center text-gray-600">
+        <div className="w-16 h-16 border-4 border-purple-600 border-t-transparent rounded-full animate-spin mb-4"></div>
+        Yükleniyor...
+      </div>
+    );
+  }
+  if (!currentUser) return <Navigate to="/login" replace />;
+  if (error) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 p-6 text-center">
+        <p role="alert" className="text-red-700">{error}</p>
+        <div className="flex gap-3">
+          <Button onClick={() => window.location.reload()}>Tekrar Dene</Button>
+          <Button variant="outline" onClick={signOut}>Çıkış Yap</Button>
         </div>
       </div>
     );
   }
-
-  return currentUser ? children : <Navigate to="/login" />;
+  if (!currentInstitution) return <InstitutionSetup />;
+  // key: kurum değişince açık form ve filtreler sıfırlanır
+  return <Dashboard key={currentInstitution.id} />;
 };
 
-function App() {
-  return (
-    <ErrorBoundary>
-      <Router basename="/">
-        <AuthProvider>
-          <Routes>
-            <Route path="/login" element={<Login />} />
-            <Route
-              path="/dashboard"
-              element={
-                <ProtectedRoute>
-                  <Dashboard />
-                </ProtectedRoute>
-              }
-            />
-            <Route path="/" element={<Navigate to="/dashboard" />} />
-          </Routes>
-        </AuthProvider>
-      </Router>
-    </ErrorBoundary>
-  );
-}
+const App = () => (
+  <ErrorBoundary>
+    <Router>
+      <AuthProvider>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route path="/dashboard" element={<Main />} />
+          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        </Routes>
+      </AuthProvider>
+    </Router>
+  </ErrorBoundary>
+);
 
 export default App;

@@ -1,409 +1,110 @@
 import React, { useState } from 'react';
-import { Search, Plus, Edit2, Trash2, Eye, Phone, Mail, MessageSquare, UserPlus, Filter, Download } from 'lucide-react';
+import { Search, Plus, Edit2, Trash2, Phone, Mail, MessageSquare, Download } from 'lucide-react';
 import { Card } from './ui/Card';
 import { Button } from './ui/Button';
 import { Input, Select } from './ui/Input';
-import { Modal } from './ui/Modal';
-import { ConfirmationModal } from './ui/ConfirmationModal';
+import { FormModal } from './ui/FormModal';
+import { Avatar, Badge, CheckboxGroup, DataState, IconButton, PageHeader } from './ui/Page';
+import { useFirestore } from '../hooks/useFirestore';
+import { useForm } from '../hooks/useForm';
+import { useDialog } from '../hooks/useDialog';
+import { validationSchemas } from '../utils/validation';
+import { byName, downloadCsv, matches, openWhatsApp, today, toOptions } from '../utils/helpers';
+
+const EMPTY = {
+  name: '', phone: '', email: '', relationship: '', workPhone: '', emergencyContact: '', emergencyPhone: '',
+  address: '', notes: '', studentIds: []
+};
+const RELATIONSHIPS = toOptions(['Anne', 'Baba', 'Büyükanne', 'Büyükbaba', 'Vasi', 'Diğer']);
 
 const ParentManagement = () => {
-  const [parents, setParents] = useState([
-    {
-      id: 1,
-      name: 'Ayşe Yılmaz',
-      email: 'ayse@email.com',
-      phone: '0532 111 2233',
-      students: ['Zeynep Yılmaz'],
-      relationship: 'Anne',
-      address: 'Kadıköy, İstanbul',
-      status: 'active'
-    },
-    {
-      id: 2,
-      name: 'Fatma Demir',
-      email: 'fatma@email.com',
-      phone: '0533 222 3344',
-      students: ['Mehmet Demir'],
-      relationship: 'Anne',
-      address: 'Beşiktaş, İstanbul',
-      status: 'active'
-    },
-    {
-      id: 3,
-      name: 'Hasan Kaya',
-      email: 'hasan@email.com',
-      phone: '0534 333 4455',
-      students: ['Ali Kaya'],
-      relationship: 'Baba',
-      address: 'Üsküdar, İstanbul',
-      status: 'passive'
-    }
-  ]);
+  const { data: parents, loading, error, add, update, remove } = useFirestore('parents');
+  const { data: students } = useFirestore('students');
+  const { form, field, toggle, reset, validate } = useForm(EMPTY, validationSchemas.parent);
+  const { confirm, dialog } = useDialog();
+  const [search, setSearch] = useState('');
+  const [editing, setEditing] = useState(null);
 
-  const [searchTerm, setSearchTerm] = useState('');
-  const [filterStatus, setFilterStatus] = useState('');
-  const [showModal, setShowModal] = useState(false);
-  const [selectedParent, setSelectedParent] = useState(null);
-  const [deleteModal, setDeleteModal] = useState({ show: false, parentId: null, parentName: '' });
-  const [messageModal, setMessageModal] = useState({ show: false, parentName: '' });
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    phone: '',
-    relationship: '',
-    address: '',
-    workPhone: '',
-    emergencyContact: '',
-    emergencyPhone: '',
-    notes: ''
-  });
+  const childrenOf = (parent) => students.filter((s) => parent.studentIds.includes(s.id));
+  const filtered = parents
+    .filter((p) => matches(search, p.name, p.phone, p.email, ...childrenOf(p).map((s) => s.name)))
+    .sort(byName);
 
-  const relationships = [
-    { value: 'anne', label: 'Anne' },
-    { value: 'baba', label: 'Baba' },
-    { value: 'buyukanne', label: 'Büyükanne' },
-    { value: 'buyukbaba', label: 'Büyükbaba' },
-    { value: 'vasi', label: 'Vasi' }
-  ];
-
-  const filteredParents = parents.filter(parent => {
-    const matchesSearch = parent.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         parent.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         parent.phone.includes(searchTerm);
-    const matchesStatus = !filterStatus || parent.status === filterStatus;
-
-    return matchesSearch && matchesStatus;
-  });
-
-  const handleAddParent = () => {
-    setSelectedParent(null);
-    setFormData({
-      name: '',
-      email: '',
-      phone: '',
-      relationship: '',
-      address: '',
-      workPhone: '',
-      emergencyContact: '',
-      emergencyPhone: '',
-      notes: ''
-    });
-    setShowModal(true);
+  const open = (parent) => { reset({ ...EMPTY, ...parent }); setEditing(parent || {}); };
+  const save = () => {
+    if (!validate()) return false;
+    return editing.id ? update(editing.id, form) : add(form);
   };
 
-  const handleEditParent = (parent) => {
-    setSelectedParent(parent);
-    setFormData({
-      name: parent.name,
-      email: parent.email,
-      phone: parent.phone,
-      relationship: parent.relationship,
-      address: parent.address || '',
-      workPhone: parent.workPhone || '',
-      emergencyContact: parent.emergencyContact || '',
-      emergencyPhone: parent.emergencyPhone || '',
-      notes: parent.notes || ''
-    });
-    setShowModal(true);
-  };
-
-  const handleDeleteParent = (parent) => {
-    setDeleteModal({ show: true, parentId: parent.id, parentName: parent.name });
-  };
-
-  const confirmDelete = () => {
-    setParents(parents.filter(p => p.id !== deleteModal.parentId));
-    setDeleteModal({ show: false, parentId: null, parentName: '' });
-  };
-
-  const handleSave = () => {
-    if (selectedParent) {
-      setParents(parents.map(p =>
-        p.id === selectedParent.id
-          ? { ...p, ...formData }
-          : p
-      ));
-    } else {
-      setParents([...parents, {
-        id: Date.now(),
-        ...formData,
-        students: [],
-        status: 'active'
-      }]);
-    }
-    setShowModal(false);
-  };
-
-  const handleSendMessage = (parent) => {
-    setMessageModal({ show: true, parentName: parent.name });
-  };
-
-  const handleCall = (phone) => {
-    window.location.href = `tel:${phone}`;
-  };
-
-  const handleEmail = (email) => {
-    window.location.href = `mailto:${email}`;
-  };
+  const exportList = () => downloadCsv(
+    `veliler-${today()}`,
+    ['Ad Soyad', 'Yakınlık', 'Telefon', 'E-posta', 'Öğrenciler', 'Acil Durum Kişisi', 'Acil Durum Telefonu', 'Adres'],
+    filtered.map((p) => [p.name, p.relationship, p.phone, p.email, childrenOf(p).map((s) => s.name).join(', '), p.emergencyContact, p.emergencyPhone, p.address])
+  );
 
   return (
     <div className="space-y-6 animate-fadeIn">
-      {/* Başlık ve Aksiyon Butonları */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-3xl font-bold text-gray-800 mb-2">Veli Yönetimi</h2>
-          <p className="text-gray-600">Tüm velileri görüntüleyin ve yönetin</p>
-        </div>
-        <div className="flex gap-3">
-          <Button variant="outline" icon={Download}>
-            Excel İndir
-          </Button>
-          <Button variant="primary" icon={Plus} onClick={handleAddParent}>
-            Yeni Veli Ekle
-          </Button>
-        </div>
-      </div>
+      <PageHeader title="Veliler" description={`${parents.length} veli kayıtlı`}>
+        <Button variant="outline" icon={Download} onClick={exportList} disabled={!filtered.length}>Excel İndir</Button>
+        <Button icon={Plus} onClick={() => open()}>Yeni Veli</Button>
+      </PageHeader>
 
-      {/* Filtreler ve Arama */}
       <Card>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <Input
-            placeholder="Veli, email veya telefon ara..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            icon={Search}
-            className="md:col-span-2"
-          />
-          <Select
-            placeholder="Durum"
-            value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)}
-            options={[
-              { value: 'active', label: 'Aktif' },
-              { value: 'passive', label: 'Pasif' }
-            ]}
-          />
-        </div>
+        <Input aria-label="Ara" placeholder="Veli, öğrenci, telefon veya e-posta ara..." value={search} onChange={(e) => setSearch(e.target.value)} icon={Search} />
       </Card>
 
-      {/* İstatistikler */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card className="bg-gradient-to-br from-purple-50 to-purple-100 border-purple-200">
-          <p className="text-sm text-purple-600 font-medium">Toplam Veli</p>
-          <p className="text-3xl font-bold text-purple-700">{parents.length}</p>
-        </Card>
-        <Card className="bg-gradient-to-br from-green-50 to-green-100 border-green-200">
-          <p className="text-sm text-green-600 font-medium">Aktif Veli</p>
-          <p className="text-3xl font-bold text-green-700">
-            {parents.filter(p => p.status === 'active').length}
-          </p>
-        </Card>
-        <Card className="bg-gradient-to-br from-blue-50 to-blue-100 border-blue-200">
-          <p className="text-sm text-blue-600 font-medium">Mesaj Gönderildi</p>
-          <p className="text-3xl font-bold text-blue-700">87</p>
-        </Card>
-        <Card className="bg-gradient-to-br from-orange-50 to-orange-100 border-orange-200">
-          <p className="text-sm text-orange-600 font-medium">Yanıt Oranı</p>
-          <p className="text-3xl font-bold text-orange-700">%92</p>
-        </Card>
-      </div>
-
-      {/* Veli Kartları */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {filteredParents.map((parent, index) => (
-          <Card
-            key={parent.id}
-            hover
-            className="animate-scaleIn"
-            style={{ animationDelay: `${index * 50}ms` }}
-          >
-            <div className="space-y-4">
-              {/* Header */}
-              <div className="flex items-start justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 flex items-center justify-center text-white font-bold text-lg">
-                    {parent.name.split(' ').map(n => n[0]).join('')}
-                  </div>
-                  <div>
-                    <h3 className="font-semibold text-gray-800">{parent.name}</h3>
-                    <span className="text-xs text-gray-500">{parent.relationship}</span>
-                  </div>
-                </div>
-                <span className={`px-2 py-1 rounded-full text-xs font-semibold ${
-                  parent.status === 'active'
-                    ? 'bg-green-100 text-green-700'
-                    : 'bg-gray-100 text-gray-700'
-                }`}>
-                  {parent.status === 'active' ? 'Aktif' : 'Pasif'}
-                </span>
-              </div>
-
-              {/* İletişim Bilgileri */}
-              <div className="space-y-2 pt-2 border-t border-gray-100">
-                <div className="flex items-center gap-2 text-sm text-gray-600">
-                  <Phone size={16} className="text-purple-600" />
-                  <span>{parent.phone}</span>
-                </div>
-                <div className="flex items-center gap-2 text-sm text-gray-600">
-                  <Mail size={16} className="text-purple-600" />
-                  <span className="truncate">{parent.email}</span>
+      <DataState loading={loading} error={error} empty={!filtered.length}
+        emptyText={parents.length ? 'Aramaya uyan veli yok.' : 'Henüz veli yok. Öğrenci eklediğinizde velisi de otomatik oluşturulur.'}>
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+          {filtered.map((p) => (
+            <Card key={p.id} className="space-y-4">
+              <div className="flex items-center gap-3">
+                <Avatar name={p.name} />
+                <div>
+                  <h3 className="font-semibold text-gray-800">{p.name}</h3>
+                  <p className="text-xs text-gray-500">{p.relationship || 'Yakınlık belirtilmedi'}</p>
                 </div>
               </div>
-
-              {/* Öğrenciler */}
-              {parent.students.length > 0 && (
-                <div className="pt-2 border-t border-gray-100">
-                  <p className="text-xs text-gray-500 mb-2">Öğrenciler:</p>
-                  <div className="flex flex-wrap gap-2">
-                    {parent.students.map((student, idx) => (
-                      <span key={idx} className="px-2 py-1 bg-purple-100 text-purple-700 rounded-lg text-xs font-medium">
-                        {student}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Aksiyon Butonları */}
-              <div className="flex items-center gap-2 pt-2 border-t border-gray-100">
-                <button
-                  onClick={() => handleCall(parent.phone)}
-                  className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-green-50 hover:bg-green-100 text-green-700 rounded-lg transition-colors text-sm font-medium"
-                  title="Ara"
-                >
-                  <Phone size={16} />
-                  Ara
-                </button>
-                <button
-                  onClick={() => handleSendMessage(parent)}
-                  className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg transition-colors text-sm font-medium"
-                  title="Mesaj"
-                >
-                  <MessageSquare size={16} />
-                  Mesaj
-                </button>
-                <button
-                  onClick={() => handleEditParent(parent)}
-                  className="p-2 hover:bg-purple-50 rounded-lg transition-colors"
-                  title="Düzenle"
-                >
-                  <Edit2 size={18} className="text-purple-600" />
-                </button>
-                <button
-                  onClick={() => handleDeleteParent(parent)}
-                  className="p-2 hover:bg-red-50 rounded-lg transition-colors"
-                  title="Sil"
-                >
-                  <Trash2 size={18} className="text-red-600" />
-                </button>
+              <div className="space-y-2 pt-3 border-t border-gray-100 text-sm text-gray-600">
+                <p className="flex items-center gap-2"><Phone size={16} className="text-purple-600" /> {p.phone}</p>
+                {p.email && <a href={`mailto:${p.email}`} className="flex items-center gap-2 truncate hover:text-purple-600"><Mail size={16} className="text-purple-600" /> {p.email}</a>}
               </div>
-            </div>
-          </Card>
-        ))}
-      </div>
-
-      {/* Modal - Veli Ekle/Düzenle */}
-      <Modal
-        isOpen={showModal}
-        onClose={() => setShowModal(false)}
-        title={selectedParent ? 'Veli Düzenle' : 'Yeni Veli Ekle'}
-        size="lg"
-      >
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Input
-              label="Veli Adı Soyadı"
-              value={formData.name}
-              onChange={(e) => setFormData({...formData, name: e.target.value})}
-              placeholder="Örn: Ayşe Yılmaz"
-              required
-            />
-            <Select
-              label="Yakınlık Derecesi"
-              value={formData.relationship}
-              onChange={(e) => setFormData({...formData, relationship: e.target.value})}
-              options={relationships}
-              required
-            />
-            <Input
-              label="Cep Telefonu"
-              value={formData.phone}
-              onChange={(e) => setFormData({...formData, phone: e.target.value})}
-              placeholder="0532 111 2233"
-              icon={Phone}
-              required
-            />
-            <Input
-              label="Email"
-              type="email"
-              value={formData.email}
-              onChange={(e) => setFormData({...formData, email: e.target.value})}
-              placeholder="ornek@email.com"
-              icon={Mail}
-              required
-            />
-            <Input
-              label="İş Telefonu"
-              value={formData.workPhone}
-              onChange={(e) => setFormData({...formData, workPhone: e.target.value})}
-              placeholder="0212 333 4455"
-            />
-            <Input
-              label="Acil Durum Kişisi"
-              value={formData.emergencyContact}
-              onChange={(e) => setFormData({...formData, emergencyContact: e.target.value})}
-              placeholder="İsim Soyisim"
-            />
-          </div>
-
-          <Input
-            label="Acil Durum Telefonu"
-            value={formData.emergencyPhone}
-            onChange={(e) => setFormData({...formData, emergencyPhone: e.target.value})}
-            placeholder="0535 444 5566"
-          />
-
-          <Input
-            label="Adres"
-            value={formData.address}
-            onChange={(e) => setFormData({...formData, address: e.target.value})}
-            placeholder="Tam adres"
-          />
-
-          <div className="flex justify-end gap-3 mt-6 pt-4 border-t">
-            <Button variant="outline" onClick={() => setShowModal(false)}>
-              İptal
-            </Button>
-            <Button variant="primary" onClick={handleSave}>
-              {selectedParent ? 'Güncelle' : 'Kaydet'}
-            </Button>
-          </div>
+              <div className="flex flex-wrap gap-2">
+                {childrenOf(p).map((s) => <Badge key={s.id} tone="purple">{s.name}</Badge>)}
+              </div>
+              <div className="flex items-center gap-2 pt-3 border-t border-gray-100">
+                <a href={`tel:${p.phone.replace(/\s/g, '')}`} className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg text-sm font-medium"><Phone size={16} /> Ara</a>
+                <button type="button" onClick={() => openWhatsApp(p.phone)} className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-green-50 hover:bg-green-100 text-green-700 rounded-lg text-sm font-medium"><MessageSquare size={16} /> WhatsApp</button>
+                <IconButton icon={Edit2} label="Düzenle" onClick={() => open(p)} className="text-purple-600 hover:bg-purple-50" />
+                <IconButton icon={Trash2} label="Sil" className="text-red-600 hover:bg-red-50" onClick={() => confirm({
+                  title: 'Veliyi Sil',
+                  message: `${p.name} kalıcı olarak silinecek. Öğrenci kaydı silinmez.`,
+                  action: () => remove(p.id)
+                })} />
+              </div>
+            </Card>
+          ))}
         </div>
-      </Modal>
+      </DataState>
 
-      {/* Silme Onay Modal */}
-      <ConfirmationModal
-        isOpen={deleteModal.show}
-        onClose={() => setDeleteModal({ show: false, parentId: null, parentName: '' })}
-        onConfirm={confirmDelete}
-        title="Veliyi Sil"
-        message={`${deleteModal.parentName} adlı veliyi silmek istediğinizden emin misiniz? Bu işlem geri alınamaz.`}
-        type="danger"
-        confirmText="Evet, Sil"
-        cancelText="İptal"
-      />
-
-      {/* Mesaj Başlatma Bilgi Modal */}
-      <ConfirmationModal
-        isOpen={messageModal.show}
-        onClose={() => setMessageModal({ show: false, parentName: '' })}
-        onConfirm={() => setMessageModal({ show: false, parentName: '' })}
-        title="Mesajlaşma Başlatılıyor"
-        message={`${messageModal.parentName} ile mesajlaşma başlatılıyor. Mesajlaşma modülüne yönlendirileceksiniz.`}
-        type="info"
-        confirmText="Tamam"
-        cancelText=""
-      />
+      <FormModal isOpen={!!editing} onClose={() => setEditing(null)} onSubmit={save} title={editing?.id ? 'Veli Düzenle' : 'Yeni Veli'}>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <Input label="Ad Soyad" {...field('name')} required />
+          <Select label="Yakınlık" options={RELATIONSHIPS} {...field('relationship')} />
+          <Input label="Cep Telefonu" type="tel" placeholder="0532 111 2233" {...field('phone')} required />
+          <Input label="E-posta" type="email" {...field('email')} />
+          <Input label="İş Telefonu" type="tel" {...field('workPhone')} />
+          <Input label="Adres" {...field('address')} />
+          <Input label="Acil Durum Kişisi" {...field('emergencyContact')} />
+          <Input label="Acil Durum Telefonu" type="tel" {...field('emergencyPhone')} />
+        </div>
+        <CheckboxGroup
+          label="Öğrencileri" selected={form.studentIds} onToggle={(id) => toggle('studentIds', id)} emptyText="Henüz öğrenci yok."
+          options={[...students].sort(byName).map((s) => ({ value: s.id, label: `${s.name} (${s.className})` }))}
+        />
+        <Input label="Notlar" {...field('notes')} />
+      </FormModal>
+      {dialog}
     </div>
   );
 };

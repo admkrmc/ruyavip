@@ -1,0 +1,40 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Listelenmeyen her yol varsayılan olarak kapalıdır.
+
+    function isAdminOf(institutionId) {
+      return request.auth != null
+        && request.auth.uid in get(/databases/$(database)/documents/institutions/$(institutionId)).data.adminIds;
+    }
+
+    // Profil bilgisi yalnızca Firebase konsolundan düzenlenir.
+    match /users/{userId} {
+      allow get: if request.auth != null && request.auth.uid == userId;
+    }
+
+    match /institutions/{institutionId} {
+      function validInstitution() {
+        let d = request.resource.data;
+        return d.name is string && d.name.size() > 0 && d.name.size() <= 100
+          && d.classes is list && d.classes.size() <= 100;
+      }
+
+      allow read: if request.auth != null && request.auth.uid in resource.data.adminIds;
+      allow create: if request.auth != null
+        && request.resource.data.adminIds == [request.auth.uid]
+        && validInstitution();
+      // Yönetici listesi uygulamadan değiştirilemez.
+      allow update: if request.auth != null
+        && request.auth.uid in resource.data.adminIds
+        && request.resource.data.adminIds == resource.data.adminIds
+        && validInstitution();
+
+      // Kurumun öğrenci, veli, ödeme vb. tüm alt kayıtları
+      match /{collection}/{docId} {
+        allow read, write: if isAdminOf(institutionId);
+      }
+    }
+  }
+}

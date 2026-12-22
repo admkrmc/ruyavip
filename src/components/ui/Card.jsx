@@ -1,6 +1,6 @@
 import React from 'react';
 
-export const Card = ({ children, className = '', hover = true, gradient = false }) => {
+export const Card = ({ children, className = '', hover = false, gradient = false }) => {
   const baseStyles = 'bg-white rounded-xl shadow-md p-6 transition-all duration-300';
   const hoverStyles = hover ? 'hover:shadow-xl hover:scale-[1.02]' : '';
   const gradientStyles = gradient ? 'bg-gradient-to-br from-purple-50 to-pink-50' : '';

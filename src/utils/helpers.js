@@ -1,0 +1,50 @@
+import { formatDateInput } from './dateHelpers';
+
+/** Bugünün yerel tarihi (toISOString gece yarısından sonra önceki günü verir) */
+export const today = () => formatDateInput(new Date());
+export const nowTime = () => new Date().toTimeString().slice(0, 5);
+
+/** Türkçe büyük/küçük harfe uygun arama (İ/i, I/ı) */
+export const matches = (term, ...values) => {
+  const needle = term.trim().toLocaleLowerCase('tr');
+  return !needle || values.some((v) => String(v ?? '').toLocaleLowerCase('tr').includes(needle));
+};
+
+export const byName = (a, b) => (a.name || '').localeCompare(b.name || '', 'tr');
+export const money = (n) => `₺${Number(n || 0).toLocaleString('tr-TR')}`;
+export const toOptions = (list) => list.map((x) => ({ value: x, label: x }));
+
+/** Telefonu karşılaştırma ve WhatsApp için 905XXXXXXXXX biçimine getirir */
+export const normalizePhone = (phone) => {
+  const digits = String(phone || '').replace(/\D/g, '').replace(/^(90|0)/, '');
+  return digits.length === 10 ? `90${digits}` : '';
+};
+
+/** Mesajı hazır yazılmış olarak WhatsApp'ta açar; göndermeyi kullanıcı yapar. */
+export const openWhatsApp = (phone, text = '') =>
+  window.open(`https://wa.me/${normalizePhone(phone)}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+
+const csvCell = (value) => {
+  let s = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; // Excel formül olarak çalıştırmasın
+  return `"${s.replace(/"/g, '""')}"`;
+};
+
+/** Türkçe Excel'in doğrudan açtığı CSV (BOM + noktalı virgül) */
+export const downloadCsv = (filename, headers, rows) => {
+  const csv = [headers, ...rows].map((r) => r.map(csvCell).join(';')).join('\r\n');
+  const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${filename}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+/** Durum kayıtta tutulmaz, tarihten hesaplanır; böylece gecikme kendiliğinden görünür. */
+export const paymentStatus = (payment, date = today()) => {
+  if (payment.paid) return 'paid';
+  if (payment.dueDate < date) return 'overdue';
+  return payment.dueDate.slice(0, 7) <= date.slice(0, 7) ? 'pending' : 'scheduled';
+};
+export const sumAmount = (list) => list.reduce((sum, p) => sum + p.amount, 0);

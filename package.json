@@ -7,7 +7,10 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "dev:test": "vite --mode emulator",
+    "emulators": "firebase emulators:start --only auth,firestore --project demo-ruyavip",
+    "test:rules": "firebase emulators:exec --only auth,firestore --project demo-ruyavip \"node --test tests/rules.test.js\""
   },
   "dependencies": {
     "firebase": "^12.6.0",

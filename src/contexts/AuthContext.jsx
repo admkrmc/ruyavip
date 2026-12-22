@@ -1,121 +1,86 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
-  signInWithEmailAndPassword,
-  signOut as firebaseSignOut,
-  onAuthStateChanged
+  signInWithEmailAndPassword, signOut, onAuthStateChanged, sendPasswordResetEmail
 } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
-import { auth, db } from '../firebase/config';
+import { auth } from '../firebase/config';
+import * as service from '../services/firestore';
+import { byName } from '../utils/helpers';
+import { errorMessage } from '../utils/errors';
 
 const AuthContext = createContext();
+const SELECTED_KEY = 'selectedInstitution';
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => {
   const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within AuthProvider');
-  }
+  if (!context) throw new Error('useAuth must be used within AuthProvider');
   return context;
 };
 
 export const AuthProvider = ({ children }) => {
   const [currentUser, setCurrentUser] = useState(null);
   const [userProfile, setUserProfile] = useState(null);
-  const [currentInstitution, setCurrentInstitution] = useState(null);
+  const [institutions, setInstitutions] = useState([]);
+  const [selectedId, setSelectedId] = useState(() => localStorage.getItem(SELECTED_KEY));
   const [loading, setLoading] = useState(true);
-  const [rememberedUsers, setRememberedUsers] = useState(() => {
-    const saved = localStorage.getItem('rememberedUsers');
-    return saved ? JSON.parse(saved) : {};
-  });
+  const [error, setError] = useState(null);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+    let stopInstitutions = () => {};
+
+    const stopAuth = onAuthStateChanged(auth, (user) => {
+      stopInstitutions();
+      stopInstitutions = () => {};
       setCurrentUser(user);
+      setUserProfile(null);
+      setInstitutions([]);
+      setError(null);
 
-      if (user) {
-        // Kullanıcı profilini Firestore'dan al
-        const userDoc = await getDoc(doc(db, 'users', user.uid));
-        if (userDoc.exists()) {
-          const profile = userDoc.data();
-          setUserProfile(profile);
-
-          // İlk kurumu otomatik seç
-          if (profile.institutions && profile.institutions.length > 0) {
-            setCurrentInstitution(profile.institutions[0]);
-          }
-        }
-      } else {
-        setUserProfile(null);
-        setCurrentInstitution(null);
+      if (!user) {
+        setLoading(false);
+        return;
       }
 
-      setLoading(false);
+      setLoading(true);
+      // Profil yalnızca isim göstermek için; yoksa e-posta kullanılır.
+      service.getById('users', user.uid).then(setUserProfile).catch(() => {});
+      stopInstitutions = service.subscribe(
+        'institutions',
+        (list) => { setInstitutions(list.sort(byName)); setError(null); setLoading(false); },
+        (err) => { setError(errorMessage(err)); setLoading(false); },
+        { where: [['adminIds', 'array-contains', user.uid]] }
+      );
     });
 
-    return unsubscribe;
+    return () => { stopInstitutions(); stopAuth(); };
   }, []);
 
-  const signIn = async (email, password) => {
-    return await signInWithEmailAndPassword(auth, email, password);
+  const switchInstitution = (id) => {
+    localStorage.setItem(SELECTED_KEY, id);
+    setSelectedId(id);
   };
 
-  const signOut = async () => {
-    await firebaseSignOut(auth);
-    setUserProfile(null);
-    setCurrentInstitution(null);
-  };
-
-  const switchInstitution = async (institutionId, password) => {
-    // Şifre kontrolü (demo için basit kontrol)
-    if (password !== '123456' && !rememberedUsers[institutionId]) {
-      throw new Error('Şifre yanlış');
-    }
-
-    // Kurumu değiştir
-    const institution = userProfile.institutions.find(inst => inst.id === institutionId);
-    if (institution) {
-      setCurrentInstitution(institution);
-      return true;
-    }
-    return false;
-  };
-
-  const switchUser = async (userId, password) => {
-    // Kullanıcı geçişi (demo için basit kontrol)
-    if (password !== '123456' && !rememberedUsers[userId]) {
-      throw new Error('Şifre yanlış');
-    }
-
-    // Kullanıcı bilgilerini güncelle
-    const userDoc = await getDoc(doc(db, 'users', userId));
-    if (userDoc.exists()) {
-      setUserProfile(userDoc.data());
-      return true;
-    }
-    return false;
-  };
-
-  const rememberUser = (userId) => {
-    const updated = { ...rememberedUsers, [userId]: true };
-    setRememberedUsers(updated);
-    localStorage.setItem('rememberedUsers', JSON.stringify(updated));
+  const createInstitution = async ({ name, classes }) => {
+    const id = await service.create('institutions', {
+      name: name.trim(), classes, adminIds: [currentUser.uid]
+    });
+    switchInstitution(id);
   };
 
   const value = {
     currentUser,
     userProfile,
-    currentInstitution,
+    institutions,
+    currentInstitution: institutions.find((i) => i.id === selectedId) || institutions[0] || null,
     loading,
-    signIn,
-    signOut,
+    error,
+    signIn: (email, password) => signInWithEmailAndPassword(auth, email.trim(), password),
+    signOut: () => signOut(auth),
+    resetPassword: (email) => sendPasswordResetEmail(auth, email.trim()),
     switchInstitution,
-    switchUser,
-    rememberUser,
-    rememberedUsers
+    createInstitution,
+    updateInstitution: (id, data) => service.update('institutions', id, data)
   };
 
-  return (
-    <AuthContext.Provider value={value}>
-      {!loading && children}
-    </AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

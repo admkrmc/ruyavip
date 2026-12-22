@@ -205,87 +205,43 @@ export const isFormValid = (errors) => {
 export const validationSchemas = {
   // Öğrenci formu
   student: {
-    name: [
-      validators.required('Öğrenci adı zorunludur'),
-      validators.minLength(3, 'En az 3 karakter olmalıdır')
-    ],
-    age: [
-      validators.required('Yaş zorunludur'),
-      validators.numeric(),
-      validators.min(2, 'Yaş en az 2 olmalıdır'),
-      validators.max(7, 'Yaş en fazla 7 olmalıdır')
-    ],
-    parent: [
-      validators.required('Veli adı zorunludur'),
-      validators.minLength(3, 'En az 3 karakter olmalıdır')
-    ],
-    phone: [
-      validators.required('Telefon zorunludur'),
-      validators.phone()
-    ],
-    className: [
-      validators.required('Sınıf seçimi zorunludur')
-    ]
+    name: [validators.required('Öğrenci adı zorunludur'), validators.minLength(3)],
+    birthDate: [validators.required('Doğum tarihi zorunludur'), validators.pastDate()],
+    className: [validators.required('Sınıf seçimi zorunludur')],
+    parent: [validators.required('Veli adı zorunludur'), validators.minLength(3)],
+    phone: [validators.required('Telefon zorunludur'), validators.phone()]
   },
 
   // Veli formu
   parent: {
-    name: [
-      validators.required('Veli adı zorunludur'),
-      validators.minLength(3, 'En az 3 karakter olmalıdır')
-    ],
-    email: [
-      validators.required('Email zorunludur'),
-      validators.email()
-    ],
-    phone: [
-      validators.required('Telefon zorunludur'),
-      validators.phone()
-    ],
-    relation: [
-      validators.required('Yakınlık derecesi zorunludur')
-    ]
+    name: [validators.required('Veli adı zorunludur'), validators.minLength(3)],
+    phone: [validators.required('Telefon zorunludur'), validators.phone()],
+    email: [validators.email()]
   },
 
   // Ödeme formu
   payment: {
-    studentName: [
-      validators.required('Öğrenci seçimi zorunludur')
-    ],
-    amount: [
-      validators.required('Tutar zorunludur'),
-      validators.numeric(),
-      validators.min(0, 'Tutar sıfırdan büyük olmalıdır')
-    ],
-    dueDate: [
-      validators.required('Vade tarihi zorunludur')
-    ],
-    method: [
-      validators.required('Ödeme yöntemi seçimi zorunludur')
-    ]
+    studentId: [validators.required('Öğrenci seçimi zorunludur')],
+    amount: [validators.required('Tutar zorunludur'), validators.min(1, 'Tutar sıfırdan büyük olmalıdır')],
+    period: [validators.required('Dönem zorunludur')],
+    dueDate: [validators.required('Vade tarihi zorunludur')]
   },
 
   // Personel formu
   staff: {
-    name: [
-      validators.required('Ad soyad zorunludur'),
-      validators.minLength(3, 'En az 3 karakter olmalıdır')
-    ],
-    role: [
-      validators.required('Rol zorunludur')
-    ],
-    email: [
-      validators.required('Email zorunludur'),
-      validators.email()
-    ],
-    phone: [
-      validators.required('Telefon zorunludur'),
-      validators.phone()
-    ],
-    startDate: [
-      validators.required('Başlangıç tarihi zorunludur'),
-      validators.pastDate()
-    ]
+    name: [validators.required('Ad soyad zorunludur'), validators.minLength(3)],
+    role: [validators.required('Görev zorunludur')],
+    phone: [validators.required('Telefon zorunludur'), validators.phone()],
+    email: [validators.email()],
+    startDate: [validators.required('İşe başlama tarihi zorunludur')]
+  },
+
+  // Personel izin formu
+  leave: {
+    staffId: [validators.required('Personel seçin')],
+    type: [validators.required('İzin türü seçin')],
+    startDate: [validators.required('Başlangıç tarihi zorunludur')],
+    endDate: [validators.required('Bitiş tarihi zorunludur')]
   },
 
   // İlaç formu
@@ -334,21 +290,10 @@ export const validationSchemas = {
 
   // Duyuru formu
   announcement: {
-    title: [
-      validators.required('Başlık zorunludur'),
-      validators.minLength(5, 'En az 5 karakter olmalıdır'),
-      validators.maxLength(100, 'En fazla 100 karakter olmalıdır')
-    ],
-    content: [
-      validators.required('İçerik zorunludur'),
-      validators.minLength(10, 'En az 10 karakter olmalıdır')
-    ],
-    type: [
-      validators.required('Duyuru türü seçimi zorunludur')
-    ],
-    targetAudience: [
-      validators.required('Hedef kitle seçimi zorunludur')
-    ]
+    title: [validators.required('Başlık zorunludur'), validators.maxLength(100)],
+    content: [validators.required('İçerik zorunludur')],
+    type: [validators.required('Duyuru türü seçimi zorunludur')],
+    targetAudience: [(value) => (value?.length ? null : 'En az bir hedef kitle seçin')]
   },
 
   // Newsletter formu

@@ -1,10 +1,8 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
-import { getStorage } from 'firebase/storage';
+import { getAuth, connectAuthEmulator } from 'firebase/auth';
+import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
 
-// Firebase yapılandırması (ruyavip-free project)
-// Credentials loaded from environment variables
+// Değerler .env dosyasından gelir (.env.example'a bakın)
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
@@ -14,11 +12,16 @@ const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID
 };
 
-// Firebase başlat
 const app = initializeApp(firebaseConfig);
 
-// Servisleri dışa aktar
 export const auth = getAuth(app);
 export const db = getFirestore(app);
-export const storage = getStorage(app);
+auth.languageCode = 'tr';
+
+// Yerel test: npm run emulators + npm run dev:test (canlı veriye dokunmaz)
+if (import.meta.env.DEV && import.meta.env.VITE_USE_EMULATOR === 'true') {
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  connectFirestoreEmulator(db, '127.0.0.1', 8080);
+}
+
 export default app;
