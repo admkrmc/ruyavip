@@ -11,13 +11,9 @@ import { useForm } from '../hooks/useForm';
 import { useDialog } from '../hooks/useDialog';
 import { validators } from '../utils/validation';
 import { formatDate } from '../utils/dateHelpers';
+import { MEALS, MOODS, reportSummary } from '../utils/reports';
 import { byName, matches, openWhatsApp, today, toOptions } from '../utils/helpers';
 
-const MOODS = {
-  happy: ['😊', 'Mutlu'], energetic: ['😄', 'Enerjik'], calm: ['😌', 'Sakin'],
-  tired: ['😴', 'Yorgun'], sad: ['😢', 'Üzgün'], cranky: ['😠', 'Huysuz']
-};
-const MEALS = { breakfast: 'Kahvaltı', lunch: 'Öğle yemeği', snack: 'Ara öğün' };
 const AMOUNTS = toOptions(['Hepsi', 'Çoğu', 'Yarısı', 'Azı', 'Hiç']);
 const QUALITIES = toOptions(['Çok İyi', 'İyi', 'Normal', 'Huzursuz']);
 const HEALTH = toOptions(['Sağlıklı', 'Hafif Hasta', 'İlaç Verildi', 'Özel Durum']);
@@ -34,16 +30,6 @@ const SCHEMA = {
   date: [validators.required('Tarih zorunludur')],
   activities: [validators.required('Günlük notu yazın')]
 };
-
-const note = (text) => (text ? ` (${text})` : '');
-const summary = (r) => [
-  ...Object.entries(MEALS).filter(([key]) => r[key]).map(([key, label]) => `${label}: ${r[key]}${note(r[`${key}Note`])}`),
-  r.slept
-    ? `Uyku: ${[r.sleepStart, r.sleepEnd].filter(Boolean).join('–') || 'Uyudu'}${note(r.sleepQuality)}`
-    : 'Uyku: Uyumadı',
-  ...(r.bathroomCount !== '' ? [`Tuvalet: ${r.bathroomCount} kez${note(r.bathroomNote)}`] : []),
-  `Sağlık: ${r.health}${note(r.healthNote)}`
-];
 
 const DailyReports = () => {
   const { currentInstitution, myClasses, canEdit } = useAuth();
@@ -81,7 +67,7 @@ const DailyReports = () => {
   const send = (r) => {
     const student = students.find((s) => s.id === r.studentId);
     const text = [
-      `*${r.studentName} – ${formatDate(r.date, 'long')}*`, `Ruh hali: ${MOODS[r.mood].join(' ')}`, ...summary(r), '', r.activities, '', currentInstitution.name
+      `*${r.studentName} – ${formatDate(r.date, 'long')}*`, `Ruh hali: ${MOODS[r.mood].join(' ')}`, ...reportSummary(r), '', r.activities, '', currentInstitution.name
     ].join('\n');
     openWhatsApp(student?.phone, text);
     // WhatsApp'ta gönderilip gönderilmediğini bilemeyiz; kullanıcıya sorulur.
@@ -132,7 +118,7 @@ const DailyReports = () => {
               <p className="text-gray-700 whitespace-pre-line">{r.activities}</p>
               <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1 text-sm text-gray-600">
                 <li>Ruh hali: {MOODS[r.mood].join(' ')}</li>
-                {summary(r).map((line) => <li key={line}>{line}</li>)}
+                {reportSummary(r).map((line) => <li key={line}>{line}</li>)}
               </ul>
               {editable && <div className="flex items-center gap-2 pt-3 border-t border-gray-100">
                 <Button size="sm" variant="outline" icon={Send} onClick={() => send(r)}>WhatsApp ile Gönder</Button>

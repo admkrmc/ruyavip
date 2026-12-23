@@ -83,7 +83,22 @@ service cloud.firestore {
     // Profil bilgisi yalnızca Firebase konsolundan düzenlenir.
     match /users/{userId} {
       allow get: if signedIn() && request.auth.uid == userId;
+      // guardianOf yalnızca "hangi okulların veli ekranını açayım" bilgisidir, yetki vermez.
+      allow create, update: if signedIn() && request.auth.uid == userId
+        && (resource == null ? request.resource.data.keys() : request.resource.data.diff(resource.data).affectedKeys())
+          .hasOnly(['guardianOf', 'createdAt', 'updatedAt'])
+        && request.resource.data.guardianOf is list && request.resource.data.guardianOf.size() <= 20;
     }
+
+    // --- Veli girişi ---
+    // Veliler institutions.members içinde DEĞİLDİR; kurum belgesini (personel e-postaları) okuyamazlar.
+    function guardianPath(id, uid) { return /databases/$(database)/documents/institutions/$(id)/guardians/$(uid); }
+    function portalPath(id) { return /databases/$(database)/documents/institutions/$(id)/portal/config; }
+    function isGuardian(id) { return signedIn() && exists(guardianPath(id, request.auth.uid)); }
+    function guardian(id) { return get(guardianPath(id, request.auth.uid)).data; }
+    function myChild(id, studentId) { return isGuardian(id) && studentId in guardian(id).children; }
+    function portal(id) { return exists(portalPath(id)) ? get(portalPath(id)).data : {'open': {}, 'inbox': ''}; }
+    function opened(id, module) { return portal(id).open.get(module, false) == true; }
 
     // Öğrenci hakkı. Paket, hak sayısı ve süre uygulamadan değiştirilemez;
     // öğrenci düzenleyebilenler yalnızca hakkı kullanan öğrencilerin listesini günceller.
@@ -246,6 +261,190 @@ service cloud.firestore {
           && byMe(request.resource.data) && matchesArea(request.resource.data)
           && request.resource.data.createdAt == request.time
           && request.resource.data.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}');
+      }
+
+      // Veli ekranı ayarı: hangi bölümler açık, gelen mesajı kim yönlendirir. Yalnızca kurucu değiştirir.
+      match /portal/config {
+        allow get: if isMember(institutionId) || isGuardian(institutionId);
+        allow write: if roleOf(institutionId) == 'owner' && request.method != 'delete'
+          && request.resource.data.name is string && request.resource.data.open is map
+          && request.resource.data.inbox is string;
+      }
+
+      // Çocuğun velinin görebildiği kartı: yalnızca ad ve sınıf.
+      match /childCards/{studentId} {
+        allow read: if canView(institutionId, 'students') || myChild(institutionId, resource.data.studentId);
+        allow create, update: if canEdit(institutionId, 'students') && inScope(institutionId, request.resource.data.className)
+          && request.resource.data.studentId == studentId
+          && request.resource.data.keys().hasOnly(['studentId', 'name', 'className', 'createdAt', 'updatedAt']);
+        allow delete: if canEdit(institutionId, 'students') && (resource == null || inScope(institutionId, resource.data.className));
+      }
+
+      // Veli hesapları: kurucu davet eder, çocuklarını ve mesaj hakkını o belirler.
+      match /guardians/{uid} {
+        function invited(d) {
+          let path = /databases/$(database)/documents/institutions/$(institutionId)/guardianInvites/$(d.invite);
+          let invite = get(path).data;
+          return d.keys().hasOnly(['name', 'email', 'relation', 'children', 'canMessage', 'invite', 'createdAt', 'updatedAt'])
+            && d.name == invite.name && d.email == invite.email && d.relation == invite.relation
+            && d.children == invite.children && d.canMessage == invite.canMessage
+            && invite.email == request.auth.token.email
+            && request.time < invite.expiresAt
+            && !existsAfter(path);
+        }
+        allow get: if signedIn() && (request.auth.uid == uid || roleOf(institutionId) == 'owner');
+        allow list: if roleOf(institutionId) == 'owner';
+        allow create: if signedIn() && request.auth.uid == uid && invited(request.resource.data);
+        allow update: if roleOf(institutionId) == 'owner'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'relation', 'children', 'canMessage', 'updatedAt'])
+          && request.resource.data.children is list && request.resource.data.children.size() <= 10
+          && request.resource.data.canMessage is bool;
+        allow delete: if roleOf(institutionId) == 'owner';
+      }
+      match /guardianInvites/{code} {
+        allow get: if true;
+        allow list, delete: if roleOf(institutionId) == 'owner';
+        allow create: if roleOf(institutionId) == 'owner'
+          && request.resource.data.email is string && request.resource.data.name is string && request.resource.data.relation is string
+          && request.resource.data.children is list && request.resource.data.children.size() > 0 && request.resource.data.children.size() <= 10
+          && request.resource.data.canMessage is bool
+          && request.resource.data.expiresAt is timestamp
+          && request.resource.data.expiresAt <= request.time + duration.value(8, 'd');
+        allow delete: if signedIn() && resource.data.email == request.auth.token.email
+          && existsAfter(guardianPath(institutionId, request.auth.uid));
+      }
+
+      // Mesajlar: her mesaj bir üst yetkiliye gider, onaylandıkça kurucuya çıkar (src/utils/messaging.js).
+      // Metin değiştirilemez, mesaj silinemez; her işlem trail içine sunucu saatiyle eklenir.
+      match /messages/{messageId} {
+        function members() { return get(instPath(institutionId)).data.members; }
+        function me() { return members()[request.auth.uid]; }
+        function owner() { return roleOf(institutionId) == 'owner'; }
+        function mayDeliver(side) {
+          return owner() || me().get('messaging', {}).get('direct', false) == true
+            || (side == 'parent' && portal(institutionId).inbox == request.auth.uid);
+        }
+        function stamped(d, trail, action, name) {
+          let key = string(trail.size());
+          return d.trail.diff(trail).affectedKeys() == [key].toSet() && !(key in trail)
+            && d.trail[key].keys().hasOnly(['uid', 'name', 'action', 'at', 'note'])
+            && d.trail[key].uid == request.auth.uid && d.trail[key].name == name
+            && d.trail[key].action == action && d.trail[key].at == request.time;
+        }
+        function written(d) {
+          return d.keys().hasOnly(['side', 'kind', 'urgent', 'type', 'forDay', 'fromUid', 'fromName', 'fromLabel', 'target', 'targetUid', 'targetName',
+              'studentId', 'studentName', 'className', 'body', 'quote', 'confidential', 'status', 'holder', 'viewers', 'trail', 'day', 'month', 'createdAt', 'updatedAt'])
+            && d.confidential is bool
+            // İsminin gizlenmesini isteyenin mesajı ara yetkiliye değil, doğrudan kurucuya gider
+            && (d.confidential == false || (d.status == 'pending' && d.holder == 'owner' && d.target in ['staff', 'office']))
+            && d.fromUid == request.auth.uid
+            && d.body is string && d.body.size() > 0 && d.body.size() <= 2000
+            && d.quote is string && d.quote.size() <= 200 && d.fromLabel is string && d.fromLabel.size() <= 40
+            && d.targetName is string && d.targetName.size() <= 200
+            && d.createdAt == request.time
+            && d.day.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}') && d.month == d.day[0:7];
+        }
+        function kindMatches(d) {
+          return d.kind == (d.side == 'parent' || d.target in ['guardian', 'student'] ? 'parent' : 'staff');
+        }
+        // Bir üst: kurucu ya da görevimin bağlı olduğu kişi
+        function nextHolder(d) {
+          return d.holder == 'owner' || (d.holder != request.auth.uid && d.holder in members()
+            && me().get('job', '') in members()[d.holder].get('manages', {}));
+        }
+        // Okuyanlara yalnızca sıradaki yetkili (onaydayken) veya alıcı (iletilince) eklenebilir
+        function viewersMatch(d, before) {
+          return d.viewers is list && d.viewers.hasAll(before)
+            && d.viewers.toSet().difference(before.toSet()).hasOnly([d.status == 'pending' ? d.holder : d.targetUid])
+            && (d.status != 'delivered' || d.targetUid == '' || d.targetUid in d.viewers);
+        }
+        function recipientExists(d) {
+          return (d.target == 'staff' && d.targetUid in members())
+            || (d.target == 'guardian' && d.targetUid != '' && exists(guardianPath(institutionId, d.targetUid)))
+            || (d.target == 'student' && d.targetUid == '' && d.studentId is string && d.studentId != '')
+            || (d.target == 'office' && d.targetUid == '');
+        }
+        // İsmi gizli iletim: alıcı asıl kaydı göremeyen bir personeldir ve ona göndereni içermeyen ayrı kayıt yazılır.
+        function hiddenCopy(d, before) {
+          let path = /databases/$(database)/documents/institutions/$(institutionId)/messages/$(d.copyId);
+          let copy = getAfter(path).data;
+          let to = members()[copy.targetUid];
+          return !exists(path) && copy.type == 'hidden' && copy.fromUid == request.auth.uid && copy.target == 'staff'
+            && copy.studentId == '' && copy.studentName == '' && copy.className == '' && copy.quote == ''
+            && d.target == 'office' && !(copy.targetUid in before.viewers) && to.role != 'owner'
+            && !(to.role == 'manager' && before.kind in to.get('messaging', {}).get('sees', []));
+        }
+        function staffWrites(d) {
+          return isMember(institutionId) && d.side == 'staff' && d.urgent == false && d.fromName == me().name
+            && kindMatches(d) && viewersMatch(d, [request.auth.uid])
+            && ((d.status == 'pending' && nextHolder(d))
+              || (d.status == 'delivered' && d.holder == '' && mayDeliver('staff') && recipientExists(d)));
+        }
+        function parentWrites(d) {
+          let card = get(/databases/$(database)/documents/institutions/$(institutionId)/childCards/$(d.studentId)).data;
+          return myChild(institutionId, d.studentId) && d.side == 'parent' && d.kind == 'parent'
+            && d.target == 'office' && d.targetUid == '' && d.fromName == guardian(institutionId).name
+            && d.studentName == card.name && d.className == card.className
+            && viewersMatch(d, [request.auth.uid])
+            && (d.urgent == true
+              // Hazır bildirim onay beklemez; mesaj hakkı kapalı veli de gönderebilir (çocuğun güvenliği)
+              ? d.status == 'delivered' && d.holder == '' && d.body.size() <= 400
+                && d.type in ['absent', 'late', 'early', 'pickup', 'medicine', 'sick']
+              : d.status == 'pending' && guardian(institutionId).canMessage == true && opened(institutionId, 'messages')
+                && d.type in ['complaint', 'request', 'info', 'thanks', 'other']
+                && (d.holder == 'owner' || (d.type != 'complaint' && d.holder != '' && d.holder == portal(institutionId).inbox)));
+        }
+        function staffSeesUrgent(d) {
+          return d.urgent == true && isMember(institutionId)
+            && (owner() || me().role == 'manager' || (canView(institutionId, 'attendance') && inScope(institutionId, d.className)));
+        }
+
+        allow read: if owner()
+          || ((isMember(institutionId) || isGuardian(institutionId)) && request.auth.uid in resource.data.viewers)
+          || (isMember(institutionId) && me().role == 'manager' && resource.data.kind in me().get('messaging', {}).get('sees', []))
+          || staffSeesUrgent(resource.data)
+          || (resource.data.status == 'delivered' && resource.data.target == 'student' && myChild(institutionId, resource.data.studentId));
+
+        allow create: if written(request.resource.data) && isOpen(institutionId)
+          && ((staffWrites(request.resource.data) && stamped(request.resource.data, {}, 'write', me().name))
+            || (parentWrites(request.resource.data) && stamped(request.resource.data, {}, 'write', guardian(institutionId).name)));
+
+        function changes() { return request.resource.data.diff(resource.data).affectedKeys(); }
+        // Onayı bekleyen kişi (veya kurucu): bir üste gönderir, ilgilisine iletir ya da nedeniyle geri gönderir.
+        allow update: if isMember(institutionId) && resource.data.status == 'pending'
+          && (owner() || resource.data.holder == request.auth.uid)
+          && viewersMatch(request.resource.data, resource.data.viewers)
+          && (
+            (changes().hasOnly(['holder', 'viewers', 'trail', 'updatedAt'])
+              && request.resource.data.holder != resource.data.holder && nextHolder(request.resource.data)
+              && stamped(request.resource.data, resource.data.trail, 'forward', me().name))
+            || (changes().hasOnly(['status', 'holder', 'viewers', 'trail', 'updatedAt'])
+              && request.resource.data.status == 'returned' && request.resource.data.holder == ''
+              && request.resource.data.viewers == resource.data.viewers
+              && stamped(request.resource.data, resource.data.trail, 'return', me().name)
+              && request.resource.data.trail[string(resource.data.trail.size())].note.size() > 0
+              && request.resource.data.trail[string(resource.data.trail.size())].note.size() <= 500)
+            || (changes().hasOnly(['status', 'holder', 'kind', 'target', 'targetUid', 'targetName', 'studentId', 'studentName', 'className', 'viewers', 'trail', 'copyId', 'updatedAt'])
+              && ('copyId' in request.resource.data
+                ? hiddenCopy(request.resource.data, resource.data)
+                : (resource.data.confidential == false || (request.resource.data.target == 'office' && request.resource.data.targetName == '')))
+              && request.resource.data.status == 'delivered' && request.resource.data.holder == ''
+              && mayDeliver(resource.data.side) && kindMatches(request.resource.data) && recipientExists(request.resource.data)
+              && (resource.data.side == 'staff' || (request.resource.data.target in ['staff', 'office'] && !changes().hasAny(['studentId', 'studentName', 'className'])))
+              && stamped(request.resource.data, resource.data.trail, 'deliver', me().name)));
+        // Hazır bildirimi okuldan biri gördü
+        allow update: if staffSeesUrgent(resource.data) && changes().hasOnly(['trail', 'updatedAt'])
+          && stamped(request.resource.data, resource.data.trail, 'seen', me().name);
+      }
+
+      // Velinin okuyabildikleri: yalnızca kendi çocuğu ve kurucunun açtığı bölümler
+      match /{collection}/{docId} {
+        allow read: if collection in ['attendance', 'dailyReports', 'payments']
+          && myChild(institutionId, resource.data.studentId) && opened(institutionId, collection);
+        allow read: if collection == 'foodMenus' && isGuardian(institutionId) && opened(institutionId, 'foodMenus');
+        allow read: if collection == 'announcements' && isGuardian(institutionId) && opened(institutionId, 'announcements')
+          && resource.data.status == 'published'
+          && resource.data.targetAudience.hasAny(get(instPath(institutionId)).data.classes.concat(['Tüm Veliler']));
       }
 
       // Sınıf bazlı kayıtlar: çalışan yalnızca kendi sınıflarına erişir.

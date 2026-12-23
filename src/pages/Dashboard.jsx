@@ -1,13 +1,15 @@
 import React, { Suspense, useState } from 'react';
 import {
   LayoutDashboard, Bell, CreditCard, UtensilsCrossed, FileText, UserCheck, ChevronDown,
-  Users, Building2, GraduationCap, UserCog, Settings as SettingsIcon, Menu, X, ShieldCheck, BadgeCheck, SprayCan
+  Users, Building2, GraduationCap, UserCog, Settings as SettingsIcon, Menu, X, ShieldCheck, BadgeCheck, SprayCan, MessageSquare
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import NotificationBell from '../components/NotificationBell';
 import ProfileMenu from '../components/ProfileMenu';
 import { DataState } from '../components/ui/Page';
 import { BrandName } from '../components/ui/BrandName';
+import UrgentAlerts from '../components/UrgentAlerts';
+import { useMessages } from '../hooks/useMessages';
 import { useMyAreas } from '../hooks/useCleaning';
 import { lazyPage } from '../utils/lazyPage';
 import logo from '../assets/logo.svg';
@@ -15,14 +17,15 @@ import { formatDate } from '../utils/dateHelpers';
 
 /*
  * Henüz veritabanına bağlanmamış modüller bilerek menüde yok:
- * MessagingSystem, Gallery, ApprovalSystem, MedicineTracking,
+ * Gallery, ApprovalSystem, MedicineTracking,
  * ShuttleTracking, Newsletter, Analytics (hepsi src/components altında duruyor).
  */
-// module: görmek için gereken yetki (utils/permissions). Gösterge paneli herkese açıktır.
+// module: görmek için gereken yetki (utils/permissions). Gösterge paneli ve mesajlar herkese açıktır.
 const MENU = [
   { id: 'dashboard', label: 'Gösterge Paneli', icon: LayoutDashboard, page: lazyPage(() => import('../components/DashboardHome')) },
   { id: 'students', module: 'students', label: 'Öğrenciler', icon: GraduationCap, page: lazyPage(() => import('../components/StudentManagement')) },
   { id: 'parents', module: 'parents', label: 'Veliler', icon: Users, page: lazyPage(() => import('../components/ParentManagement')) },
+  { id: 'messages', label: 'Mesajlar', icon: MessageSquare, page: lazyPage(() => import('../components/MessageCenter')) },
   { id: 'attendance', module: 'attendance', label: 'Yoklama', icon: UserCheck, page: lazyPage(() => import('../components/AttendanceManagement')) },
   { id: 'reports', module: 'dailyReports', label: 'Günlük Raporlar', icon: FileText, page: lazyPage(() => import('../components/DailyReports')) },
   { id: 'payments', module: 'payments', label: 'Ödeme Takibi', icon: CreditCard, page: lazyPage(() => import('../components/PaymentManagement')) },
@@ -46,6 +49,7 @@ const Dashboard = () => {
   const { currentUser, userProfile, currentInstitution, isOwner, managedJobs, canView, myClasses, billing } = useAuth();
   const [selected, setActive] = useState(null);
   const { areas: myAreas, isCleaner } = useMyAreas();
+  const inbox = useMessages();
   const [profileOpen, setProfileOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false); // yalnızca mobil
 
@@ -75,6 +79,7 @@ const Dashboard = () => {
               }`}
             >
               <Icon className="w-5 h-5" /> {label}
+              {id === 'messages' && inbox.waiting.length > 0 && <span className="ml-auto min-w-5 h-5 px-1 rounded-full bg-red-600 text-white text-xs font-bold flex items-center justify-center" aria-label={`${inbox.waiting.length} mesaj onayınızı bekliyor`}>{inbox.waiting.length}</span>}
             </button>
           ))}
         </nav>
@@ -88,7 +93,7 @@ const Dashboard = () => {
             <h2 className="text-lg md:text-xl font-semibold text-gray-800 truncate">{currentInstitution.name}</h2>
           </div>
           <div className="flex items-center gap-1 shrink-0">
-          <NotificationBell key={currentInstitution.id} />
+          <NotificationBell key={currentInstitution.id} inbox={inbox} onOpenMessages={() => navigate('messages')} />
           <div className="relative">
             <button aria-label="Hesap menüsü" onClick={() => setProfileOpen(!profileOpen)} className="flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-gray-100">
               <span className="hidden md:block text-sm font-semibold text-gray-800">{displayName}</span>
@@ -103,6 +108,7 @@ const Dashboard = () => {
         </header>
 
         <main className="flex-1 overflow-y-auto p-4 md:p-6">
+          <UrgentAlerts alerts={inbox.alerts} update={inbox.update} />
           {isOwner && notice && (
             <div role="status" className={`mb-4 px-4 py-3 rounded-lg flex flex-wrap items-center justify-between gap-2 text-sm ${billing.closed || billing.inGrace ? 'bg-red-50 text-red-800' : 'bg-blue-50 text-blue-800'}`}>
               {notice}

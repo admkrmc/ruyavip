@@ -30,10 +30,13 @@ export const AuthProvider = ({ children }) => {
 
   useEffect(() => {
     let stopInstitutions = () => {};
+    let stopProfile = () => {};
 
     const stopAuth = onAuthStateChanged(auth, (user) => {
       stopInstitutions();
+      stopProfile();
       stopInstitutions = () => {};
+      stopProfile = () => {};
       setCurrentUser(user);
       setUserProfile(null);
       setInstitutions([]);
@@ -45,8 +48,8 @@ export const AuthProvider = ({ children }) => {
       }
 
       setLoading(true);
-      // Profil yalnızca isim göstermek için; yoksa e-posta kullanılır.
-      service.getById('users', user.uid).then(setUserProfile).catch(() => {});
+      // Profil: gösterilecek isim ve veli olduğu okullar (guardianOf). null: henüz yüklenmedi.
+      stopProfile = service.subscribeDoc('users', user.uid, (data) => setUserProfile(data || {}), () => setUserProfile({}));
       stopInstitutions = service.subscribeWithPending(
         'institutions',
         (list, pending) => {
@@ -60,7 +63,7 @@ export const AuthProvider = ({ children }) => {
       );
     });
 
-    return () => { stopInstitutions(); stopAuth(); };
+    return () => { stopInstitutions(); stopProfile(); stopAuth(); };
   }, []);
 
   const currentInstitution = institutions.find((i) => i.id === selectedId) || institutions[0] || null;
@@ -119,6 +122,16 @@ export const AuthProvider = ({ children }) => {
     switchInstitution(id);
   };
 
+  /** Veli davetini kabul eder. Veli kurum üyesi olmaz; ayrı guardians kaydı oluşur. */
+  const joinAsParent = async (id, code, { name, email, relation, children: kids, canMessage }) => {
+    const { uid } = auth.currentUser;
+    await service.commitBatch([
+      { type: 'set', path: `institutions/${id}/guardians`, id: uid, data: { name, email, relation, children: kids, canMessage, invite: code } },
+      { type: 'set', path: 'users', id: uid, data: { guardianOf: service.listAdd(id) } },
+      { type: 'delete', path: `institutions/${id}/guardianInvites`, id: code }
+    ]);
+  };
+
   /** changes null ise kişi kurumdan çıkarılır. */
   const changeMember = (uid, changes) => service.update('institutions', institutionId, changes
     ? { [`members.${uid}`]: { ...currentInstitution.members[uid], ...changes }, lastChange: uid }
@@ -144,6 +157,7 @@ export const AuthProvider = ({ children }) => {
     // Başka kurumun verisi geçiş anında görünmesin
     billing: billing && billingReady ? { ...billing, ...billingStatus(billing) } : null,
     joinInstitution,
+    joinAsParent,
     changeMember,
     currentUser,
     userProfile,

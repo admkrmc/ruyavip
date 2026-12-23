@@ -103,7 +103,7 @@ const LEGACY = { manager: EVERYTHING, teacher: TEACHING };
 /** Üyenin geçerli yetkileri */
 export const memberAccess = (member) => {
   if (!member) return { allClasses: false, perms: complete({}) };
-  if (member.role === 'owner') return { allClasses: true, perms: { ...EVERYTHING, cleaning: 'edit', team: 'edit', subscription: 'edit' } };
+  if (member.role === 'owner') return { allClasses: true, perms: { ...EVERYTHING, cleaning: 'edit', team: 'edit', guardians: 'edit', subscription: 'edit' } };
   return {
     allClasses: member.role === 'manager' || !!member.allClasses,
     perms: complete(member.perms || LEGACY[member.role] || {})

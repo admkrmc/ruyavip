@@ -1,17 +1,20 @@
-# Kindsill VIP (VIP = Veli İletişim Platformu / Voice in Preschool; eski adları Rüya VİP, Bridgy VIP) – Güncel Durum (23 Aralık 2026)
+# Kindsill VIP (VIP = Veli İletişim Platformu / Voice in Preschool; eski adları Rüya VİP, Bridgy VIP) – Güncel Durum (24 Aralık 2026)
 
 > Bu bölüm geçerlidir. Aşağıdaki "Eski Notlar" Aralık 2025'ten kalmadır; oradaki "%100 tamamlandı"
 > ifadesi yalnızca ekran tasarımları içindi, modüllerin çoğu sahte veriyle çalışıyordu.
 
 ## Kapsam (ilk sürüm)
-- Yetki: kurucu (**owner**) her şeyi yapar ve yetkiyi o verir ya da görev görev devreder (`members[uid].manages`: görev → üst sınır; devredilen kişi otomatik yetkilerin üstüne çıkamaz). Diğer herkesin `members[uid]` kaydında `job`, `allClasses`, `classes` ve bölüm bölüm `perms` (`none`/`view`/`edit`) vardır. Görev varsayılanları, bağlı yetkiler ve uyarılar `src/utils/permissions.js` içinde; asıl denetim `firestore.rules` içinde (bölüm adları iki yerde aynı olmalı). `perms` yoksa eski varsayılan geçerlidir. Bir kişi birden fazla kurumda olabilir. Veli girişi yok.
+- Yetki: kurucu (**owner**) her şeyi yapar ve yetkiyi o verir ya da görev görev devreder (`members[uid].manages`: görev → üst sınır; devredilen kişi otomatik yetkilerin üstüne çıkamaz). Diğer herkesin `members[uid]` kaydında `job`, `allClasses`, `classes` ve bölüm bölüm `perms` (`none`/`view`/`edit`) vardır. Görev varsayılanları, bağlı yetkiler ve uyarılar `src/utils/permissions.js` içinde; asıl denetim `firestore.rules` içinde (bölüm adları iki yerde aynı olmalı). `perms` yoksa eski varsayılan geçerlidir. Bir kişi birden fazla kurumda olabilir.
 - Öncelik butik, sade anaokulları: varsayılan ekran sade olsun, kapsamlı seçenek hep erişilebilir kalsın.
 - Temizlik: `cleaningAreas` (`className` boşsa ortak alan, `people` görevliler) ve değiştirilemeyen `cleaningLogs`. Bildirimi kimin alacağı `src/utils/cleaning.js` `receivers` içinde (ortak alan: kurucu+müdür, sınıf: öğretmeni). Bildirim yalnızca uygulama içindedir; telefona anlık bildirim yok.
 - `careNotes`: öğrenci alerjisinin kopyası; öğrenci kartını (telefon, adres) görmeyen mutfak buradan okur.
+- **Veli girişi:** kurucu “Veliler” sayfasından davet eder (`/veli-davet/{kurum}/{kod}`); anne ve baba ayrı hesaptır. Veli `members` içine **konmaz** (kurum belgesi personel e-postalarını içerir); kaydı `guardians/{uid}` (`children`, `canMessage`), okul listesi `users/{uid}.guardianOf`. Ekranı `/veli` (`src/pages/ParentApp.jsx`). Hangi bölümlerin açık olduğu ve gelen mesajı kimin yönlendirdiği `portal/config` içindedir. Çocuğun adı ve sınıfı `childCards` kopyasından okunur (`hooks/useCardSync`).
+- **Mesajlar:** akış `src/utils/messaging.js`, denetim `firestore.rules` `/messages`. Her mesaj bir üste (`manages` ile bağlı olduğu kişi, yoksa kurucu) gider, onaylandıkça kurucuya çıkar; `members[uid].messaging.direct` olan onaysız gönderir. Kurucu hepsini, müdür `messaging.sees` türlerini, diğerleri yalnızca `viewers` içinde oldukları mesajı okur. Metin değişmez, mesaj silinmez, her işlem `trail` içine eklenir. Velinin hazır bildirimleri (`urgent`) onaysız kurucu + müdür + sınıf öğretmenine gider. Şikayet ve `confidential` mesaj ara yetkiliye uğramaz, doğrudan kurucuya gider.
+- **İsmi gizli iletim:** Firestore alan gizleyemez; bu yüzden alıcıya göndereni, çocuğu ve sınıfı içermeyen ayrı kayıt yazılır (`hiddenDelivery`). Asıl kaydı görebilen kişi alıcı seçilemez. Kopyaya asıl kaydı ele veren alan eklemeyin.
 - Kayıt (`/kayit`) açıktır; her yeni kurum 14 gün, 50 öğrencilik deneme alır. Bir kişinin art arda deneme kurumu açması henüz engellenmiyor.
 - Kişiler davet bağlantısıyla katılır (`/davet/{kurum}/{kod}`, 7 gün, tek kullanım). E-posta gönderilmez.
 - **Kartla ödeme yok.** Aboneliğim sayfası yalnızca durum ve fiyat gösterir. Paket şimdilik Firebase konsolunda `billing/{kurumId}` belgesinden (`plan: yearly`, `seats`, `validUntil`) açılır.
-- Veritabanına bağlı modüller: panel, öğrenci, veli, personel/izin, yoklama, günlük rapor, ödeme, duyuru, yemek menüsü, kurum ayarları.
+- Veritabanına bağlı modüller: panel, öğrenci, veli, personel/izin, yoklama, günlük rapor, ödeme, duyuru, yemek menüsü, mesajlar, veli ekranı, kurum ayarları.
 - Menüden gizli, hâlâ sahte verili: MessagingSystem, Gallery, ApprovalSystem, MedicineTracking, ShuttleTracking, Newsletter, Analytics.
   Birini açmak için `useFirestore`'a bağlayıp `src/pages/Dashboard.jsx` içindeki `MENU`'ye ekleyin.
 - SMS, e-posta ve bildirim altyapısı yok. Mesajlar WhatsApp'ta hazır açılır, göndermeyi kullanıcı yapar.

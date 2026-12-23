@@ -65,6 +65,7 @@ export const subscribeDoc = (path, id, onData, onError) =>
 export const listAdd = arrayUnion;
 export const listRemove = arrayRemove;
 export const removeField = deleteField;
+export const serverTime = serverTimestamp;
 
 export const create = async (path, data) => {
   const ref = await addDoc(collection(db, path), {

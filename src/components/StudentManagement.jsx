@@ -67,18 +67,23 @@ const StudentManagement = () => {
     ? { type: 'set', collection: 'careNotes', id, data: { name: form.name, className: form.className, allergies: form.allergies.trim() } }
     : { type: 'delete', collection: 'careNotes', id });
 
+  // Velinin görebildiği kart: yalnızca ad ve sınıf
+  const childOp = (id) => (form.status === 'active'
+    ? { type: 'set', collection: 'childCards', id, data: { studentId: id, name: form.name, className: form.className } }
+    : { type: 'delete', collection: 'childCards', id });
+
   const save = async () => {
     if (!validate()) return false;
     const id = editing.id || newId();
     const isActive = form.status === 'active';
     if (isActive && !billing.activeIds.includes(id)) checkSeat();
     const seat = seatOp(id, isActive);
-    if (editing.id) return batch([{ type: 'update', id, data: form }, seat, careOp(id)]);
+    if (editing.id) return batch([{ type: 'update', id, data: form }, seat, careOp(id), childOp(id)]);
 
     // Yeni öğrenci: velisi telefonla eşleşiyorsa bağla, yoksa veli kaydını da oluştur.
     const parent = parents.find((p) => normalizePhone(p.phone) === normalizePhone(form.phone));
     await batch([
-      { type: 'set', id, data: form }, seat, careOp(id),
+      { type: 'set', id, data: form }, seat, careOp(id), childOp(id),
       parent
         ? { type: 'update', collection: 'parents', id: parent.id, data: { studentIds: [...parent.studentIds, id] } }
         : {
@@ -92,7 +97,7 @@ const StudentManagement = () => {
     title: 'Öğrenciyi Sil',
     message: `${student.name} kalıcı olarak silinecek. Okuldan ayrılan öğrenciler için silmek yerine durumu "Pasif" yapmanız önerilir.`,
     action: () => batch([
-      { type: 'delete', id: student.id }, seatOp(student.id, false), { type: 'delete', collection: 'careNotes', id: student.id },
+      { type: 'delete', id: student.id }, seatOp(student.id, false), { type: 'delete', collection: 'careNotes', id: student.id }, { type: 'delete', collection: 'childCards', id: student.id },
       ...parents.filter((p) => p.studentIds.includes(student.id)).map((p) => ({
         type: 'update', collection: 'parents', id: p.id, data: { studentIds: p.studentIds.filter((x) => x !== student.id) }
       }))

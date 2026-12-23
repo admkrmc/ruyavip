@@ -1,16 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import * as service from '../services/firestore';
 import { useAuth } from '../contexts/AuthContext';
-import { errorMessage } from '../utils/errors';
+import { useLive } from './useLive';
 
-const EMPTY = [];
 // Çalışan bu koleksiyonlarda yalnızca kendi sınıflarını görebilir (firestore.rules ile aynı)
-const PER_CLASS = ['students', 'careNotes', 'attendance', 'dailyReports'];
+const PER_CLASS = ['students', 'careNotes', 'childCards', 'attendance', 'dailyReports'];
 // Adı yetki bölümünden farklı olan koleksiyonlar
-const MODULE_OF = { leaves: 'staff', careNotes: 'allergies' };
+const MODULE_OF = { leaves: 'staff', careNotes: 'allergies', childCards: 'students', guardianInvites: 'guardians' };
 
-// Yetkisi kayda göre değişenler: neyi görebileceğini sorguyu yazan belirler (hooks/useCleaning)
-const PER_RECORD = ['cleaningAreas', 'cleaningLogs', 'invites'];
+// Yetkisi kayda göre değişenler: neyi görebileceğini sorguyu yazan belirler (hooks/useCleaning, hooks/useMessages)
+const PER_RECORD = ['cleaningAreas', 'cleaningLogs', 'invites', 'messages'];
 
 const scoped = (options = {}, classes) => (classes
   ? { ...options, where: [...(options.where || []), ['className', 'in', classes.slice(0, 30)]] }
@@ -26,20 +25,9 @@ export const useFirestore = (name, options = {}) => {
   const base = `institutions/${currentInstitution.id}`;
   const path = `${base}/${name}`;
   const scopeKey = JSON.stringify(!allClasses && PER_CLASS.includes(name) ? myClasses : null);
-  const optionsKey = JSON.stringify(scoped(options, JSON.parse(scopeKey)));
   const noAccess = options === null || scopeKey === '[]'
     || (!PER_RECORD.includes(name) && !canView(MODULE_OF[name] || name)); // sınıfı veya yetkisi yok: boş liste
-  const key = `${path}|${optionsKey}`;
-
-  // Sonuç, ait olduğu sorguyla saklanır; kurum/tarih değişince eski veri görünmez.
-  const [state, setState] = useState({ key: null, data: EMPTY, error: null });
-
-  useEffect(() => (noAccess ? undefined : service.subscribe(
-    path,
-    (data) => setState({ key, data, error: null }),
-    (err) => setState({ key, data: EMPTY, error: errorMessage(err) }),
-    JSON.parse(optionsKey)
-  )), [path, key, optionsKey, noAccess]);
+  const live = useLive(noAccess ? null : path, noAccess ? {} : scoped(options, JSON.parse(scopeKey)));
 
   const actions = useMemo(() => ({
     add: (data) => service.create(path, data),
@@ -53,11 +41,5 @@ export const useFirestore = (name, options = {}) => {
     batch: (ops) => service.commitBatch(ops.map((op) => ({ ...op, path: op.path || `${base}/${op.collection || name}` })))
   }), [path, base, name, scopeKey]);
 
-  const ready = noAccess || state.key === key;
-  return {
-    data: ready && !noAccess ? state.data : EMPTY,
-    loading: !ready,
-    error: ready && !noAccess ? state.error : null,
-    ...actions
-  };
+  return { ...live, ...actions };
 };

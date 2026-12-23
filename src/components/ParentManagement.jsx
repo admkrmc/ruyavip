@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Search, Plus, Edit2, Trash2, Phone, Mail, MessageSquare, Download } from 'lucide-react';
+import { Search, Plus, Edit2, Trash2, Phone, Mail, Smartphone, MessageSquare, Download } from 'lucide-react';
+import ParentAccess from './ParentAccess';
 import { Card } from './ui/Card';
 import { Button } from './ui/Button';
 import { Input, Select } from './ui/Input';
@@ -19,13 +20,15 @@ const EMPTY = {
 const RELATIONSHIPS = toOptions(['Anne', 'Baba', 'Büyükanne', 'Büyükbaba', 'Vasi', 'Diğer']);
 
 const ParentManagement = () => {
-  const editable = useAuth().canEdit('parents');
+  const { canEdit, isOwner } = useAuth();
+  const editable = canEdit('parents');
   const { data: parents, loading, error, add, update, remove } = useFirestore('parents');
   const { data: students } = useFirestore('students');
   const { form, field, toggle, reset, validate } = useForm(EMPTY, validationSchemas.parent);
   const { confirm, dialog } = useDialog();
   const [search, setSearch] = useState('');
   const [editing, setEditing] = useState(null);
+  const [invite, setInvite] = useState(null); // veli girişi penceresi (yalnızca kurucu)
 
   const childrenOf = (parent) => students.filter((s) => parent.studentIds.includes(s.id));
   const filtered = parents
@@ -48,8 +51,11 @@ const ParentManagement = () => {
     <div className="space-y-6 animate-fadeIn">
       <PageHeader title="Veliler" description={`${parents.length} veli kayıtlı`}>
         {editable && <Button variant="outline" icon={Download} onClick={exportList} disabled={!filtered.length}>Excel İndir</Button>}
+        {isOwner && <Button variant="secondary" icon={Smartphone} onClick={() => setInvite({ name: '', email: '', relation: '', children: [] })}>Veli Girişi Ver</Button>}
         {editable && <Button icon={Plus} onClick={() => open()}>Yeni Veli</Button>}
       </PageHeader>
+
+      {isOwner && <ParentAccess parents={parents} students={students} invite={invite} onInviteClose={() => setInvite(null)} />}
 
       <Card>
         <Input aria-label="Ara" placeholder="Veli, öğrenci, telefon veya e-posta ara..." value={search} onChange={(e) => setSearch(e.target.value)} icon={Search} />
@@ -74,6 +80,7 @@ const ParentManagement = () => {
               <div className="flex flex-wrap gap-2">
                 {childrenOf(p).map((s) => <Badge key={s.id} tone="purple">{s.name}</Badge>)}
               </div>
+              {isOwner && <Button size="sm" variant="secondary" icon={Smartphone} className="w-full" onClick={() => setInvite({ name: p.name, email: p.email || '', relation: p.relationship || '', children: p.studentIds.filter((id) => students.some((s) => s.id === id && s.status === 'active')) })}>Giriş Ver</Button>}
               <div className="flex items-center gap-2 pt-3 border-t border-gray-100">
                 <a href={`tel:${p.phone.replace(/\s/g, '')}`} className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg text-sm font-medium"><Phone size={16} /> Ara</a>
                 <button type="button" onClick={() => openWhatsApp(p.phone)} className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-green-50 hover:bg-green-100 text-green-700 rounded-lg text-sm font-medium"><MessageSquare size={16} /> WhatsApp</button>

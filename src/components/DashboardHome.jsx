@@ -5,7 +5,7 @@ import { Badge, DataState, StatTiles, PageHeader } from './ui/Page';
 import { useAuth } from '../contexts/AuthContext';
 import { useFirestore } from '../hooks/useFirestore';
 import { formatDate } from '../utils/dateHelpers';
-import { useAllergySync } from '../hooks/useAllergySync';
+import { useCardSync } from '../hooks/useCardSync';
 import { money, paymentStatus, sumAmount, today } from '../utils/helpers';
 
 const Section = ({ title, onOpen, children }) => (
@@ -27,7 +27,7 @@ const DashboardHome = ({ onNavigate }) => {
   const collectedQuery = useFirestore('payments', { where: [['paidDate', '>=', `${date.slice(0, 7)}-01`], ['paidDate', '<=', `${date.slice(0, 7)}-31`]] });
   const announcementsQuery = useFirestore('announcements',
     canEdit('announcements') ? { orderBy: ['date', 'desc'], limit: 10 } : { where: [['status', '==', 'published']] });
-  useAllergySync(studentsQuery.data, studentsQuery.loading);
+  useCardSync(studentsQuery.data, studentsQuery.loading);
   const queries = [studentsQuery, attendanceQuery, unpaidQuery, collectedQuery, announcementsQuery];
 
   const students = studentsQuery.data.filter((s) => s.status === 'active');

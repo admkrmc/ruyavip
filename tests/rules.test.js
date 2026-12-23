@@ -1,5 +1,6 @@
 /* global process */
 // Çalıştırma: npm run test:rules (Java 11+ gerekir)
+import { compose, deliverPatch, forwardPatch, hiddenDelivery, returnPatch, seenPatch, superiorOf } from '../src/utils/messaging.js';
 import { test, after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { initializeApp, deleteApp } from 'firebase/app';
@@ -256,6 +257,176 @@ test('yetki devri: yalnızca devredilen görevde ve otomatik yetki sınırında'
   await member(owner, I, lead.uid, { ...TEACHER, job: 'Zümre Öğretmeni', name: 'N', email: lead.email, invite: 'h-zumre', manages: {} });
   await denied(change(lead, c, 'd-temizlik', {}));
   await denied(member(owner, I, c.uid, rec(c, { manages: { 'Müdür': { allClasses: true, perms: ALL } } })));
+});
+
+test('veli ve mesajlar: yalnız kendi çocuğu, onay zinciri, hazır bildirim', async () => {
+  const path = (p) => `institutions/${I}/${p}`;
+  const day = '2026-12-23';
+  const now = serverTimestamp;
+  const perms = { perms: {}, classes: [], allClasses: false, role: 'teacher' };
+  const lead = await hire('m-bas', { ...TEACHER, job: 'Baş Öğretmen', allClasses: true, manages: { 'Öğretmen': { allClasses: false, perms: TEACH } } });
+  const t = await hire('m-ogretmen', TEACHER);
+  const guard = await hire('m-guvenlik', { ...perms, job: 'Güvenlik' });
+  const [mom, dad, alien] = await Promise.all(['m-anne', 'm-baba', 'm-yabanci'].map(client));
+
+  // --- davet ve hesap ---
+  await setDoc(doc(owner.db, path('portal/config')), { name: 'Test', open: { attendance: true, announcements: true, messages: true }, inbox: '' });
+  for (const s of ['sA', 'sB']) await setDoc(doc(owner.db, path(`childCards/${s}`)), { studentId: s, name: s, className: s[1] });
+  const inv = (c, extra) => ({ name: 'Veli', email: c.email, relation: 'Anne', children: ['sA'], canMessage: true, ...extra });
+  const gInvite = (by, code, c, extra) => setDoc(doc(by.db, path(`guardianInvites/${code}`)), { ...inv(c, extra), institutionName: 'Test', expiresAt: inDays(7) });
+  const accept = (c, code, extra) => {
+    const b = writeBatch(c.db);
+    b.set(doc(c.db, path(`guardians/${c.uid}`)), { ...inv(c), invite: code, ...extra });
+    b.set(doc(c.db, 'users', c.uid), { guardianOf: arrayUnion(I) }, { merge: true });
+    b.delete(doc(c.db, path(`guardianInvites/${code}`)));
+    return b.commit();
+  };
+  await denied(gInvite(manager, 'g1', mom));
+  await gInvite(owner, 'g1', mom);
+  await gInvite(owner, 'g2', dad, { relation: 'Baba', canMessage: false });
+  await denied(accept(alien, 'g1', { email: mom.email }));
+  await denied(accept(mom, 'g1', { children: ['sA', 'sB'] }));
+  await denied(accept(dad, 'g2', { relation: 'Baba', canMessage: true }));
+  await accept(mom, 'g1');
+  await accept(dad, 'g2', { relation: 'Baba', canMessage: false });
+  await denied(updateDoc(doc(mom.db, path(`guardians/${mom.uid}`)), { children: ['sA', 'sB'] }));
+  await denied(getDoc(doc(mom.db, path(`guardians/${dad.uid}`))));
+
+  // --- velinin gördükleri ---
+  const byChild = (c, name, s) => getDocs(query(collection(c.db, path(name)), where('studentId', '==', s), where('date', 'in', ['2026-12-22', day])));
+  await setDoc(doc(owner.db, path('announcements/v1')), { status: 'published', targetAudience: ['Tüm Veliler'], date: day });
+  await setDoc(doc(owner.db, path('announcements/p1')), { status: 'published', targetAudience: ['Tüm Personel'], date: day });
+  await byChild(mom, 'attendance', 'sA');
+  assert.equal((await getDocs(query(collection(mom.db, path('childCards')), where('studentId', 'in', ['sA'])))).size, 1);
+  const news = await getDocs(query(collection(mom.db, path('announcements')), where('status', '==', 'published'), where('targetAudience', 'array-contains-any', ['Tüm Veliler', 'A'])));
+  assert.ok(news.docs.some((d) => d.id === 'v1') && !news.docs.some((d) => d.id === 'p1'));
+  await denied(byChild(mom, 'attendance', 'sB'));
+  await denied(byChild(mom, 'dailyReports', 'sA')); // kurucu açmadı
+  await denied(getDocs(query(collection(mom.db, path('payments')), where('studentId', '==', 'sA'))));
+  await denied(getDocs(collection(mom.db, path('announcements'))));
+  for (const p of ['', 'students/sA', 'childCards/sB', 'staff/x', 'careNotes/sA']) await denied(getDoc(doc(mom.db, p ? path(p) : `institutions/${I}`)));
+  await denied(byChild(alien, 'attendance', 'sA'));
+
+  // --- mesaj yazma ---
+  const who = (c, label) => ({ uid: c.uid, name: 'N', label });
+  const members = (await getDoc(doc(owner.db, 'institutions', I))).data().members;
+  const at = (c, id) => doc(c.db, path(`messages/${id}`));
+  const stamp = { createdAt: now(), updatedAt: now() };
+  const write = (c, id, args, extra) => setDoc(at(c, id), { ...compose({ side: 'staff', me: who(c), body: 'Merhaba', day, now: now(), ...args }), ...stamp, ...extra });
+  const read = async (c, id) => (await getDoc(at(c, id))).data();
+  const toA = { target: 'student', studentId: 'sA', studentName: 'sA', className: 'A' };
+  const toGuard = { target: 'staff', targetUid: guard.uid, targetName: 'N' };
+
+  assert.equal(superiorOf(members, t.uid), lead.uid);
+  assert.equal(superiorOf(members, lead.uid), 'owner');
+  await denied(write(t, 'x', { to: toA })); // onaysız gönderemez
+  await denied(write(t, 'x', { to: toGuard }));
+  await denied(write(t, 'x', { to: toA, holder: guard.uid })); // üstü olmayan birine onaylatamaz
+  await denied(write(t, 'x', { to: toA, holder: 'owner' }, { fromName: 'Başkası' }));
+  await denied(write(t, 'x', { to: toA, holder: 'owner' }, { viewers: [t.uid, guard.uid] }));
+  await denied(write(t, 'x', { to: toA, holder: 'owner' }, { kind: 'staff' })); // kurucudan/müdürden türünü gizleyemez
+  await denied(write(t, 'x', { to: toA, holder: 'owner' }, { createdAt: inDays(-1) }));
+  await write(t, 'm1', { to: toA, holder: lead.uid });
+
+  // --- onay zinciri ---
+  const patch = (c, id, data) => updateDoc(at(c, id), { ...data, updatedAt: now() });
+  let m1 = await read(t, 'm1');
+  await denied(read(mom, 'm1')); // onaylanmadan veli göremez
+  await denied(read(guard, 'm1'));
+  await denied(read(manager, 'm1')); // kurucu açmadıysa müdür göremez
+  await denied(patch(t, 'm1', deliverPatch(m1, who(t), toA, now())));
+  await denied(patch(lead, 'm1', deliverPatch(m1, who(lead), toA, now()))); // ara yetkili doğrudan gönderemez
+  await denied(patch(lead, 'm1', { ...forwardPatch(m1, who(lead), 'owner', now()), body: 'değişti' })); // metin değişmez
+  await denied(patch(lead, 'm1', { holder: 'owner' })); // iz bırakmadan işlem olmaz
+  await denied(patch(lead, 'm1', forwardPatch(m1, { uid: owner.uid, name: 'K' }, 'owner', now())));
+  await patch(lead, 'm1', forwardPatch(m1, who(lead), 'owner', now()));
+  await denied(patch(lead, 'm1', returnPatch(m1, who(lead), 'geç', now())));
+  m1 = await read(owner, 'm1');
+  await patch(owner, 'm1', deliverPatch(m1, { uid: owner.uid, name: 'K' }, toA, now()));
+  await denied(deleteDoc(at(owner, 'm1')));
+  await denied(patch(owner, 'm1', { body: 'x' }));
+  const inbox = (c) => getDocs(query(collection(c.db, path('messages')), where('studentId', 'in', ['sA']), where('target', '==', 'student'), where('status', '==', 'delivered')));
+  assert.equal((await inbox(mom)).size, 1);
+  assert.equal((await inbox(dad)).size, 1);
+  await denied(inbox(alien));
+  await denied(getDocs(query(collection(mom.db, path('messages')), where('studentId', 'in', ['sB']), where('target', '==', 'student'), where('status', '==', 'delivered'))));
+
+  // --- veliden gelen ---
+  const parent = (c, id, args, extra) => write(c, id, { side: 'parent', me: { uid: c.uid, name: 'Veli', label: 'Anne' }, to: { ...toA, target: 'office' }, type: 'request', ...args }, extra);
+  await parent(mom, 'p1', { holder: 'owner' });
+  await denied(parent(mom, 'x', {})); // doğrudan iletilemez
+  await denied(parent(mom, 'x', { holder: t.uid })); // öğretmene doğrudan yazamaz
+  await denied(parent(mom, 'x', { holder: 'owner', to: { target: 'office', studentId: 'sB', studentName: 'sB', className: 'B' } }));
+  await denied(parent(dad, 'x', { holder: 'owner' })); // mesaj hakkı kapalı
+  await denied(read(dad, 'p1')); // eşinin mesajını göremez
+  await denied(read(t, 'p1'));
+  const p1 = await read(owner, 'p1');
+  await denied(patch(owner, 'p1', deliverPatch(p1, { uid: owner.uid, name: 'K' }, { target: 'student', studentId: 'sA' }, now())));
+  await patch(owner, 'p1', deliverPatch(p1, { uid: owner.uid, name: 'K' }, { target: 'staff', targetUid: t.uid, targetName: 'N' }, now()));
+  assert.equal((await read(t, 'p1')).body, 'Merhaba');
+  await denied(read(guard, 'p1'));
+
+  // --- hazır bildirim: onaysız, kurucu + müdür + sınıf öğretmeni ---
+  await parent(dad, 'u1', { urgent: 'pickup', forDay: day });
+  await denied(parent(dad, 'x', { urgent: 'uydurma' }));
+  await denied(parent(dad, 'x', { urgent: 'pickup' }, { body: 'x'.repeat(401) }));
+  await denied(write(t, 'x', { to: toA, urgent: 'pickup' }));
+  const urgent = (c, cls) => getDocs(query(collection(c.db, path('messages')), where('urgent', '==', true), where('className', 'in', cls), where('day', 'in', [day])));
+  assert.equal((await urgent(t, ['A'])).size, 1);
+  await denied(urgent(t, ['B']));
+  await denied(urgent(guard, ['A']));
+  assert.equal((await getDocs(query(collection(manager.db, path('messages')), where('urgent', '==', true), where('day', 'in', [day])))).size, 1);
+  await patch(t, 'u1', seenPatch(await read(t, 'u1'), who(t), now()));
+  assert.equal(Object.keys((await read(dad, 'u1')).trail).length, 2);
+
+  // --- kurucunun verdiği mesaj yetkileri ---
+  const grant = (c, base, messaging) => updateDoc(doc(owner.db, 'institutions', I), { [`members.${c.uid}`]: { ...base, messaging }, lastChange: c.uid });
+  await denied(updateDoc(doc(t.db, 'institutions', I), { [`members.${t.uid}`]: { ...members[t.uid], messaging: { direct: true } }, lastChange: t.uid }));
+  await grant(manager, members[manager.uid], { sees: ['parent'] });
+  const kinds = (k) => getDocs(query(collection(manager.db, path('messages')), where('kind', 'in', k), where('month', 'in', ['2026-12'])));
+  assert.equal((await kinds(['parent'])).size, 3);
+  await denied(kinds(['staff']));
+  await grant(t, members[t.uid], { direct: true });
+  await write(t, 'd1', { to: toGuard });
+  assert.equal((await read(guard, 'd1')).status, 'delivered');
+  await denied(write(t, 'x', { to: { target: 'staff', targetUid: alien.uid, targetName: 'y' } }));
+  await write(t, 'd2', { to: { target: 'guardian', targetUid: mom.uid, targetName: 'Veli' } });
+  assert.equal((await read(mom, 'd2')).status, 'delivered');
+  await denied(read(dad, 'd2'));
+  await updateDoc(doc(owner.db, path('portal/config')), { inbox: lead.uid });
+  await denied(parent(mom, 'x', { holder: lead.uid, type: 'complaint' })); // şikayet doğrudan kurucuya
+  await denied(parent(mom, 'x', { holder: lead.uid, type: 'uydurma' }));
+  await parent(mom, 'p2', { holder: lead.uid });
+  await patch(lead, 'p2', deliverPatch(await read(lead, 'p2'), who(lead), { target: 'staff', targetUid: t.uid, targetName: 'N' }, now()));
+  await write(guard, 'g9', { to: { target: 'office' }, holder: 'owner' });
+  await patch(owner, 'g9', returnPatch(await read(owner, 'g9'), { uid: owner.uid, name: 'K' }, 'Uygun değil', now()));
+  assert.equal((await read(guard, 'g9')).status, 'returned');
+
+  // --- ismi gizli iletim ---
+  await denied(parent(mom, 'x', { holder: lead.uid, confidential: true })); // gizli mesaj yalnız kurucuya gider
+  await parent(mom, 's1', { holder: 'owner', confidential: true });
+  const boss = { uid: owner.uid, name: 'K' };
+  const s1 = await read(owner, 's1');
+  const hide = (to, change = {}, copyChange = {}) => {
+    const { copy, patch: p } = hiddenDelivery(s1, boss, { targetUid: to.uid, targetName: 'N' }, 'Şikayet', 'c1', day, now());
+    const b = writeBatch(owner.db);
+    b.set(at(owner, 'c1'), { ...copy, ...stamp, ...copyChange });
+    b.update(at(owner, 's1'), { ...p, ...change, updatedAt: now() });
+    return b.commit();
+  };
+  await denied(patch(owner, 's1', deliverPatch(s1, boss, { target: 'staff', targetUid: t.uid, targetName: 'N' }, now()))); // açık isimle iletilemez
+  await denied(patch(owner, 's1', { ...deliverPatch(s1, boss, { target: 'office' }, now()), copyId: 'yok' }));
+  await denied(hide(manager)); // müdür veli mesajlarını zaten görüyor
+  await denied(hide(t, {}, { className: 'A' }));
+  await hide(t);
+  await denied(read(t, 's1'));
+  const c1 = await read(t, 'c1');
+  assert.ok(!JSON.stringify(c1).includes(mom.uid) && !JSON.stringify(c1).includes('sA') && !JSON.stringify(c1).includes('s1'));
+
+  // --- velinin girişi kapatılınca ---
+  await deleteDoc(doc(owner.db, path(`guardians/${mom.uid}`)));
+  await denied(byChild(mom, 'attendance', 'sA'));
+  await denied(read(mom, 'p1'));
 });
 
 test('aşçı menüyü ve alerjileri görür, öğrenci kartını göremez', async () => {
