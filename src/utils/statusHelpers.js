@@ -187,10 +187,10 @@ export const statusConfig = {
       color: 'purple',
       label: 'Gönderildi',
       icon: CheckCircle,
-      bgClass: 'bg-purple-50',
-      textClass: 'text-purple-700',
-      borderClass: 'border-purple-200',
-      badgeClass: 'bg-purple-100 text-purple-700'
+      bgClass: 'bg-primary-50',
+      textClass: 'text-primary-700',
+      borderClass: 'border-primary-200',
+      badgeClass: 'bg-primary-100 text-primary-700'
     }
   },
 
@@ -236,10 +236,10 @@ export const statusConfig = {
       color: 'purple',
       label: 'İhtiyaç Halinde',
       icon: Info,
-      bgClass: 'bg-purple-50',
-      textClass: 'text-purple-700',
-      borderClass: 'border-purple-200',
-      badgeClass: 'bg-purple-100 text-purple-700'
+      bgClass: 'bg-primary-50',
+      textClass: 'text-primary-700',
+      borderClass: 'border-primary-200',
+      badgeClass: 'bg-primary-100 text-primary-700'
     }
   },
 

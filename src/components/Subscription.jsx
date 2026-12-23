@@ -28,7 +28,7 @@ const Subscription = () => {
         <div className="max-w-xs">
           <Input label="Öğrenci sayısı" type="number" min={MIN_SEATS} value={seats} onChange={(e) => setSeats(e.target.value)} />
         </div>
-        <p className="text-3xl font-bold text-purple-700">{money(purchaseTotal(Number(seats)))} <span className="text-base font-medium text-gray-600">/ 12 ay, KDV dahil</span></p>
+        <p className="text-3xl font-bold text-primary-700">{money(purchaseTotal(Number(seats)))} <span className="text-base font-medium text-gray-600">/ 12 ay, KDV dahil</span></p>
         <ul className="list-disc pl-5 text-sm text-gray-600 space-y-1">
           <li>Öğrenci başı yıllık {money(YEARLY_PRICE)}, en az {MIN_SEATS} öğrenci.</li>
           <li>Yıl içinde eklenen öğrenci için yalnızca kalan ayların ücreti ödenir.{!billing.trial && !billing.closed && ` Bugün eklerseniz ${money(extraSeatPrice(billing.validUntil))}.`}</li>

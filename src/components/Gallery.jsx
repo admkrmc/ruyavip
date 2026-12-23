@@ -203,14 +203,14 @@ const Gallery = () => {
 
       {/* İstatistikler */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card className="bg-gradient-to-br from-purple-50 to-purple-100 border-purple-200">
+        <Card className="bg-gradient-to-br from-primary-50 to-primary-100 border-primary-200">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-purple-600 font-medium">Toplam Albüm</p>
-              <p className="text-3xl font-bold text-purple-700">{albums.length}</p>
+              <p className="text-sm text-primary-600 font-medium">Toplam Albüm</p>
+              <p className="text-3xl font-bold text-primary-700">{albums.length}</p>
             </div>
-            <div className="p-3 bg-purple-200 rounded-lg">
-              <ImageIcon size={24} className="text-purple-700" />
+            <div className="p-3 bg-primary-200 rounded-lg">
+              <ImageIcon size={24} className="text-primary-700" />
             </div>
           </div>
         </Card>
@@ -225,7 +225,7 @@ const Gallery = () => {
             </div>
           </div>
         </Card>
-        <Card className="bg-gradient-to-br from-pink-50 to-pink-100 border-pink-200">
+        <Card className="bg-gradient-to-br from-primary-100 to-primary-200 border-pink-200">
           <div className="flex items-center justify-between">
             <div>
               <p className="text-sm text-pink-600 font-medium">Videolar</p>
@@ -262,15 +262,15 @@ const Gallery = () => {
               onClick={() => handleOpenAlbum(album)}
             >
               {/* Albüm Kapağı */}
-              <div className="aspect-video bg-gradient-to-br from-purple-100 to-pink-100 rounded-lg mb-4 flex items-center justify-center relative overflow-hidden">
+              <div className="aspect-video bg-gradient-to-br from-primary-100 to-primary-200 rounded-lg mb-4 flex items-center justify-center relative overflow-hidden">
                 {album.type === 'video' || album.type === 'mixed' ? (
                   <div className="absolute top-2 right-2 bg-black/60 rounded-full p-2">
                     <Video size={20} className="text-white" />
                   </div>
                 ) : null}
                 <div className="text-center">
-                  <ImageIcon size={48} className="text-purple-300 mx-auto mb-2" />
-                  <p className="text-sm text-purple-600 font-semibold">{album.count} öğe</p>
+                  <ImageIcon size={48} className="text-primary-300 mx-auto mb-2" />
+                  <p className="text-sm text-primary-600 font-semibold">{album.count} öğe</p>
                 </div>
               </div>
 
@@ -288,7 +288,7 @@ const Gallery = () => {
                         e.stopPropagation();
                         handleOpenAlbum(album);
                       }}
-                      className="hover:text-purple-600 transition-colors"
+                      className="hover:text-primary-600 transition-colors"
                       title="Görüntüle"
                     >
                       <Eye size={16} />
@@ -315,7 +315,7 @@ const Gallery = () => {
           <div className="flex items-center justify-between">
             <button
               onClick={handleCloseAlbum}
-              className="flex items-center gap-2 text-purple-600 hover:text-purple-700 font-semibold"
+              className="flex items-center gap-2 text-primary-600 hover:text-primary-700 font-semibold"
             >
               <ChevronLeft size={20} />
               Albümlere Dön
@@ -335,15 +335,15 @@ const Gallery = () => {
                 style={{ animationDelay: `${index * 30}ms` }}
                 onClick={() => handleOpenLightbox(media, selectedAlbum)}
               >
-                <div className="aspect-square bg-gradient-to-br from-purple-100 to-pink-100 relative flex items-center justify-center">
+                <div className="aspect-square bg-gradient-to-br from-primary-100 to-primary-200 relative flex items-center justify-center">
                   {media.type === 'video' ? (
                     <div className="absolute inset-0 flex items-center justify-center bg-black/20">
                       <div className="w-12 h-12 rounded-full bg-white/90 flex items-center justify-center">
-                        <Video size={24} className="text-purple-600" />
+                        <Video size={24} className="text-primary-600" />
                       </div>
                     </div>
                   ) : (
-                    <ImageIcon size={32} className="text-purple-300" />
+                    <ImageIcon size={32} className="text-primary-300" />
                   )}
                 </div>
                 <div className="p-3">
@@ -392,11 +392,11 @@ const Gallery = () => {
           </button>
 
           <div className="max-w-5xl w-full px-20">
-            <div className="bg-gradient-to-br from-purple-200 to-pink-200 aspect-video rounded-lg flex items-center justify-center mb-4">
+            <div className="bg-gradient-to-br from-primary-200 to-primary-300 aspect-video rounded-lg flex items-center justify-center mb-4">
               {selectedMedia.type === 'video' ? (
-                <Video size={64} className="text-purple-600" />
+                <Video size={64} className="text-primary-600" />
               ) : (
-                <ImageIcon size={64} className="text-purple-600" />
+                <ImageIcon size={64} className="text-primary-600" />
               )}
             </div>
 
@@ -419,7 +419,7 @@ const Gallery = () => {
                   <button className="flex items-center gap-2 hover:text-green-400 transition-colors">
                     <Share2 size={20} />
                   </button>
-                  <button className="flex items-center gap-2 hover:text-purple-400 transition-colors">
+                  <button className="flex items-center gap-2 hover:text-primary-400 transition-colors">
                     <Download size={20} />
                   </button>
                 </div>
@@ -445,7 +445,7 @@ const Gallery = () => {
             required
           />
 
-          <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-purple-500 transition-colors cursor-pointer">
+          <div className="border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-primary-500 transition-colors cursor-pointer">
             <Upload size={48} className="text-gray-400 mx-auto mb-4" />
             <p className="text-gray-600 mb-2">Dosyaları sürükleyin veya seçin</p>
             <p className="text-sm text-gray-500">JPG, PNG, MP4 (Max 10MB)</p>

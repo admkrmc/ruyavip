@@ -46,7 +46,8 @@ const summary = (r) => [
 ];
 
 const DailyReports = () => {
-  const { currentInstitution } = useAuth();
+  const { currentInstitution, myClasses, canEdit } = useAuth();
+  const editable = canEdit('dailyReports');
   const [date, setDate] = useState(today);
   const { data: reports, loading, error, set, update, remove, getById } = useFirestore('dailyReports', { where: [['date', '==', date]] });
   const { data: students } = useFirestore('students');
@@ -96,7 +97,7 @@ const DailyReports = () => {
   return (
     <div className="space-y-6 animate-fadeIn">
       <PageHeader title="Günlük Raporlar" description={formatDate(date, 'full')}>
-        <Button icon={Plus} onClick={() => open()} disabled={!active.length}>Yeni Rapor</Button>
+        {editable && <Button icon={Plus} onClick={() => open()} disabled={!active.length}>Yeni Rapor</Button>}
       </PageHeader>
 
       <StatTiles items={[
@@ -109,7 +110,7 @@ const DailyReports = () => {
       <Card>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <Input aria-label="Rapor tarihi" type="date" max={today()} value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
-          <Select placeholder="Tüm sınıflar" value={classFilter} onChange={(e) => setClassFilter(e.target.value)} options={toOptions(currentInstitution.classes)} />
+          <Select placeholder="Tüm sınıflar" value={classFilter} onChange={(e) => setClassFilter(e.target.value)} options={toOptions(myClasses)} />
           <Input aria-label="Ara" placeholder="Öğrenci ara..." value={search} onChange={(e) => setSearch(e.target.value)} icon={Search} />
         </div>
       </Card>
@@ -133,14 +134,14 @@ const DailyReports = () => {
                 <li>Ruh hali: {MOODS[r.mood].join(' ')}</li>
                 {summary(r).map((line) => <li key={line}>{line}</li>)}
               </ul>
-              <div className="flex items-center gap-2 pt-3 border-t border-gray-100">
+              {editable && <div className="flex items-center gap-2 pt-3 border-t border-gray-100">
                 <Button size="sm" variant="outline" icon={Send} onClick={() => send(r)}>WhatsApp ile Gönder</Button>
                 <span className="flex-1" />
-                <IconButton icon={Edit2} label="Düzenle" onClick={() => open(r)} className="text-purple-600 hover:bg-purple-50" />
+                <IconButton icon={Edit2} label="Düzenle" onClick={() => open(r)} className="text-primary-600 hover:bg-primary-50" />
                 <IconButton icon={Trash2} label="Sil" className="text-red-600 hover:bg-red-50" onClick={() => confirm({
                   title: 'Raporu Sil', message: `${r.studentName} – ${formatDate(r.date)} raporu kalıcı olarak silinecek.`, action: () => remove(r.id)
                 })} />
-              </div>
+              </div>}
             </Card>
           ))}
         </div>
@@ -161,7 +162,7 @@ const DailyReports = () => {
           <div className="grid grid-cols-3 md:grid-cols-6 gap-2">
             {Object.entries(MOODS).map(([key, [emoji, label]]) => (
               <button key={key} type="button" aria-pressed={form.mood === key} onClick={() => setField('mood', key)}
-                className={`p-2 rounded-lg border-2 ${form.mood === key ? 'border-purple-500 bg-purple-50' : 'border-gray-200 hover:border-gray-300'}`}>
+                className={`p-2 rounded-lg border-2 ${form.mood === key ? 'border-primary-500 bg-primary-50' : 'border-gray-200 hover:border-gray-300'}`}>
                 <span className="block text-2xl">{emoji}</span><span className="text-xs">{label}</span>
               </button>
             ))}
@@ -174,7 +175,7 @@ const DailyReports = () => {
           </div>
         ))}
         <label className="flex items-center gap-2 font-medium text-gray-700">
-          <input type="checkbox" checked={form.slept} onChange={(e) => setField('slept', e.target.checked)} className="w-4 h-4 accent-purple-600" /> Uyudu
+          <input type="checkbox" checked={form.slept} onChange={(e) => setField('slept', e.target.checked)} className="w-4 h-4 accent-primary-600" /> Uyudu
         </label>
         {form.slept && (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

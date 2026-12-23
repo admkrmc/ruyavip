@@ -284,14 +284,14 @@ const ApprovalSystem = () => {
 
       {/* İstatistikler */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <Card className="bg-gradient-to-br from-purple-50 to-purple-100 border-purple-200">
+        <Card className="bg-gradient-to-br from-primary-50 to-primary-100 border-primary-200">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-purple-600 font-medium">Toplam Talep</p>
-              <p className="text-3xl font-bold text-purple-700">{stats.total}</p>
+              <p className="text-sm text-primary-600 font-medium">Toplam Talep</p>
+              <p className="text-3xl font-bold text-primary-700">{stats.total}</p>
             </div>
-            <div className="p-3 bg-purple-200 rounded-lg">
-              <FileText size={24} className="text-purple-700" />
+            <div className="p-3 bg-primary-200 rounded-lg">
+              <FileText size={24} className="text-primary-700" />
             </div>
           </div>
         </Card>
@@ -356,7 +356,7 @@ const ApprovalSystem = () => {
                   >
                     <td className="py-4 px-4">
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 flex items-center justify-center text-white font-semibold">
+                        <div className="w-10 h-10 rounded-full bg-gradient-to-r from-primary-500 to-primary-700 flex items-center justify-center text-white font-semibold">
                           {request.studentName.charAt(0)}
                         </div>
                         <span className="font-medium text-gray-800">{request.studentName}</span>

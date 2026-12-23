@@ -13,7 +13,7 @@ export const PageHeader = ({ title, description, children }) => (
 );
 
 const tones = {
-  purple: ['from-purple-50 to-purple-100', 'text-purple-600', 'text-purple-700', 'bg-purple-200'],
+  purple: ['from-primary-50 to-primary-100', 'text-primary-600', 'text-primary-700', 'bg-primary-200'],
   blue: ['from-blue-50 to-blue-100', 'text-blue-600', 'text-blue-700', 'bg-blue-200'],
   green: ['from-green-50 to-green-100', 'text-green-600', 'text-green-700', 'bg-green-200'],
   yellow: ['from-yellow-50 to-yellow-100', 'text-yellow-600', 'text-yellow-700', 'bg-yellow-200'],
@@ -44,7 +44,7 @@ const badgeTones = {
   red: 'bg-red-100 text-red-700',
   yellow: 'bg-yellow-100 text-yellow-700',
   blue: 'bg-blue-100 text-blue-700',
-  purple: 'bg-purple-100 text-purple-700',
+  purple: 'bg-primary-100 text-primary-700',
   orange: 'bg-orange-100 text-orange-700',
   gray: 'bg-gray-100 text-gray-700'
 };
@@ -54,7 +54,7 @@ export const Badge = ({ tone = 'gray', children }) => (
 );
 
 export const Avatar = ({ name }) => (
-  <div className="w-10 h-10 shrink-0 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 flex items-center justify-center text-white font-semibold">
+  <div className="w-10 h-10 shrink-0 rounded-full bg-gradient-to-r from-primary-500 to-primary-700 flex items-center justify-center text-white font-semibold">
     {name?.charAt(0).toLocaleUpperCase('tr') || '?'}
   </div>
 );
@@ -72,7 +72,7 @@ export const DataState = ({ loading, error, empty, emptyText, children }) => {
     return (
       <Card>
         <div className="flex items-center justify-center py-10 text-gray-600">
-          <Loader2 className="w-8 h-8 mr-3 animate-spin text-purple-600" /> Yükleniyor...
+          <Loader2 className="w-8 h-8 mr-3 animate-spin text-primary-600" /> Yükleniyor...
         </div>
       </Card>
     );
@@ -107,7 +107,7 @@ export const CheckboxGroup = ({ label, options, selected, onToggle, error, empty
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-52 overflow-y-auto">
       {options.map((o) => (
         <label key={o.value} className="flex items-center gap-2 p-2 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer text-sm">
-          <input type="checkbox" checked={selected.includes(o.value)} onChange={() => onToggle(o.value)} className="w-4 h-4 accent-purple-600" />
+          <input type="checkbox" checked={selected.includes(o.value)} onChange={() => onToggle(o.value)} className="w-4 h-4 accent-primary-600" />
           {o.label}
         </label>
       ))}

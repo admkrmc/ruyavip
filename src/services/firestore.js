@@ -50,6 +50,13 @@ export const getById = async (path, id) => {
 export const subscribe = (path, onData, onError, options) =>
   onSnapshot(buildQuery(path, options), (snap) => onData(snap.docs.map(toRecord)), onError);
 
+/** subscribe gibi; ayrıca sunucunun henüz onaylamadığı kayıtların kimliklerini verir. */
+export const subscribeWithPending = (path, onData, onError, options) =>
+  onSnapshot(buildQuery(path, options), { includeMetadataChanges: true }, (snap) => onData(
+    snap.docs.map(toRecord),
+    snap.docs.filter((d) => d.metadata.hasPendingWrites).map((d) => d.id)
+  ), onError);
+
 /** Tek belgeyi canlı dinler; belge yoksa null verir. */
 export const subscribeDoc = (path, id, onData, onError) =>
   onSnapshot(doc(db, path, id), (snap) => onData(snap.exists() ? toRecord(snap) : null), onError);

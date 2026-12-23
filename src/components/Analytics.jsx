@@ -146,7 +146,7 @@ const Analytics = () => {
       case 'info':
         return <Lightbulb className="w-6 h-6 text-blue-600" />;
       default:
-        return <Brain className="w-6 h-6 text-purple-600" />;
+        return <Brain className="w-6 h-6 text-primary-600" />;
     }
   };
 
@@ -159,7 +159,7 @@ const Analytics = () => {
       case 'info':
         return 'bg-blue-50 border-blue-200';
       default:
-        return 'bg-purple-50 border-purple-200';
+        return 'bg-primary-50 border-primary-200';
     }
   };
 
@@ -183,7 +183,7 @@ const Analytics = () => {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold text-gray-900 flex items-center gap-3">
-            <BarChart3 className="w-8 h-8 text-purple-600" />
+            <BarChart3 className="w-8 h-8 text-primary-600" />
             Analytics & AI
           </h1>
           <p className="text-gray-600 mt-1">Analitik raporlar ve yapay zeka önerileri</p>
@@ -210,7 +210,7 @@ const Analytics = () => {
           title="Toplam Öğrenci"
           value={overviewStats.totalStudents}
           icon={Users}
-          gradient="from-purple-600 to-pink-600"
+          gradient="from-primary-600 to-primary-800"
           trend={{ value: overviewStats.studentGrowth, isPositive: true }}
         />
         <StatCard
@@ -250,7 +250,7 @@ const Analytics = () => {
             onClick={() => setSelectedMetric(metric.id)}
             className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-all whitespace-nowrap ${
               selectedMetric === metric.id
-                ? 'bg-gradient-to-r from-purple-600 to-pink-600 text-white shadow-lg'
+                ? 'bg-gradient-to-r from-primary-600 to-primary-800 text-white shadow-lg'
                 : 'bg-white text-gray-700 hover:bg-gray-50 border border-gray-200'
             }`}
           >
@@ -265,7 +265,7 @@ const Analytics = () => {
         <Card>
           <div className="flex items-center justify-between mb-6">
             <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
-              <Users className="w-6 h-6 text-purple-600" />
+              <Users className="w-6 h-6 text-primary-600" />
               Devam Trendi (5 Aylık)
             </h2>
             <div className="flex items-center gap-2 text-sm text-gray-600">
@@ -281,11 +281,11 @@ const Analytics = () => {
                 <div className="flex items-center justify-between text-sm">
                   <span className="font-medium text-gray-700 w-24">{data.month}</span>
                   <span className="text-gray-600">{data.students} öğrenci</span>
-                  <span className="font-bold text-purple-600 w-16 text-right">{data.rate}%</span>
+                  <span className="font-bold text-primary-600 w-16 text-right">{data.rate}%</span>
                 </div>
                 <div className="w-full bg-gray-200 rounded-full h-3">
                   <div
-                    className="bg-gradient-to-r from-purple-600 to-pink-600 h-3 rounded-full transition-all duration-500"
+                    className="bg-gradient-to-r from-primary-600 to-primary-800 h-3 rounded-full transition-all duration-500"
                     style={{ width: `${data.rate}%` }}
                   />
                 </div>
@@ -393,7 +393,7 @@ const Analytics = () => {
                   <h3 className="font-semibold text-gray-900">{classData.class}</h3>
                   <div className="flex items-center gap-2">
                     <span className="text-sm text-gray-600">Genel:</span>
-                    <span className="text-lg font-bold text-purple-600">{classData.overall}</span>
+                    <span className="text-lg font-bold text-primary-600">{classData.overall}</span>
                   </div>
                 </div>
 
@@ -422,7 +422,7 @@ const Analytics = () => {
                     <div className="text-xs text-gray-600 mb-1">Katılım</div>
                     <div className="w-full bg-gray-200 rounded-full h-2">
                       <div
-                        className="bg-purple-600 h-2 rounded-full"
+                        className="bg-primary-600 h-2 rounded-full"
                         style={{ width: `${classData.participation}%` }}
                       />
                     </div>
@@ -440,7 +440,7 @@ const Analytics = () => {
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
-              <Brain className="w-6 h-6 text-purple-600" />
+              <Brain className="w-6 h-6 text-primary-600" />
               AI Önerileri ve İçgörüler
             </h2>
             <span className="text-sm text-gray-600">{aiInsights.length} öneri</span>
@@ -488,9 +488,9 @@ const Analytics = () => {
 
       {/* Özet Rapor */}
       {selectedMetric === 'overview' && (
-        <Card className="bg-gradient-to-br from-purple-50 to-pink-50 border-purple-200">
+        <Card className="bg-gradient-to-br from-primary-50 to-primary-100 border-primary-200">
           <div className="flex items-start gap-4">
-            <div className="w-12 h-12 rounded-full bg-gradient-to-r from-purple-600 to-pink-600 flex items-center justify-center flex-shrink-0">
+            <div className="w-12 h-12 rounded-full bg-gradient-to-r from-primary-600 to-primary-800 flex items-center justify-center flex-shrink-0">
               <Brain className="w-6 h-6 text-white" />
             </div>
             <div className="flex-1">

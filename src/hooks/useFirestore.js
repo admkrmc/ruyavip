@@ -5,7 +5,12 @@ import { errorMessage } from '../utils/errors';
 
 const EMPTY = [];
 // Çalışan bu koleksiyonlarda yalnızca kendi sınıflarını görebilir (firestore.rules ile aynı)
-const PER_CLASS = ['students', 'attendance', 'dailyReports'];
+const PER_CLASS = ['students', 'careNotes', 'attendance', 'dailyReports'];
+// Adı yetki bölümünden farklı olan koleksiyonlar
+const MODULE_OF = { leaves: 'staff', careNotes: 'allergies' };
+
+// Yetkisi kayda göre değişenler: neyi görebileceğini sorguyu yazan belirler (hooks/useCleaning)
+const PER_RECORD = ['cleaningAreas', 'cleaningLogs', 'invites'];
 
 const scoped = (options = {}, classes) => (classes
   ? { ...options, where: [...(options.where || []), ['className', 'in', classes.slice(0, 30)]] }
@@ -14,15 +19,16 @@ const scoped = (options = {}, classes) => (classes
 /**
  * Aktif kurumun bir koleksiyonunu canlı dinler ve yazma fonksiyonlarını verir.
  * @param {string} name - Koleksiyon adı (ör. "students")
- * @param {Object} options - { where, orderBy, limit }
+ * @param {Object} options - { where, orderBy, limit }; null ise hiç okunmaz
  */
 export const useFirestore = (name, options = {}) => {
-  const { currentInstitution, isManager, myClasses } = useAuth();
+  const { currentInstitution, allClasses, myClasses, canView } = useAuth();
   const base = `institutions/${currentInstitution.id}`;
   const path = `${base}/${name}`;
-  const scopeKey = JSON.stringify(!isManager && PER_CLASS.includes(name) ? myClasses : null);
+  const scopeKey = JSON.stringify(!allClasses && PER_CLASS.includes(name) ? myClasses : null);
   const optionsKey = JSON.stringify(scoped(options, JSON.parse(scopeKey)));
-  const noAccess = scopeKey === '[]'; // henüz sınıf atanmamış çalışan
+  const noAccess = options === null || scopeKey === '[]'
+    || (!PER_RECORD.includes(name) && !canView(MODULE_OF[name] || name)); // sınıfı veya yetkisi yok: boş liste
   const key = `${path}|${optionsKey}`;
 
   // Sonuç, ait olduğu sorguyla saklanır; kurum/tarih değişince eski veri görünmez.

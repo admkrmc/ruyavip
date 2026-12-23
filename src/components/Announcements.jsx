@@ -22,10 +22,11 @@ const PRIORITY = { normal: ['Normal', 'blue'], high: ['Yüksek', 'orange'], urge
 const STATUS = [{ value: 'published', label: 'Yayında' }, { value: 'draft', label: 'Taslak' }];
 
 const Announcements = () => {
-  const { currentInstitution, isManager } = useAuth();
-  // Çalışan yalnızca yayındakileri okuyabilir
+  const { currentInstitution, canEdit } = useAuth();
+  const editable = canEdit('announcements');
+  // Düzenleme yetkisi olmayan yalnızca yayındakileri okuyabilir
   const { data: list, loading, error, add, update, remove } = useFirestore('announcements',
-    isManager ? { orderBy: ['date', 'desc'], limit: 200 } : { where: [['status', '==', 'published']] });
+    editable ? { orderBy: ['date', 'desc'], limit: 200 } : { where: [['status', '==', 'published']] });
   const data = [...list].sort((a, b) => b.date.localeCompare(a.date));
   const { form, field, toggle, errors, reset, validate } = useForm(EMPTY, validationSchemas.announcement);
   const { confirm, run, dialog } = useDialog();
@@ -46,13 +47,13 @@ const Announcements = () => {
 
   return (
     <div className="space-y-6 animate-fadeIn">
-      <PageHeader title="Duyurular" description={isManager ? 'Duyuruları kaydedin, WhatsApp üzerinden paylaşın' : 'Kurumunuzun yayındaki duyuruları'}>
-        {isManager && <Button icon={Plus} onClick={() => open()}>Yeni Duyuru</Button>}
+      <PageHeader title="Duyurular" description={editable ? 'Duyuruları kaydedin, WhatsApp üzerinden paylaşın' : 'Kurumunuzun yayındaki duyuruları'}>
+        {editable && <Button icon={Plus} onClick={() => open()}>Yeni Duyuru</Button>}
       </PageHeader>
 
       <StatTiles items={[
         { label: 'Yayında', value: published.length, tone: 'purple', icon: Bell },
-        { label: 'Taslak', value: data.length - published.length, tone: 'blue', icon: FileEdit },
+        ...(editable ? [{ label: 'Taslak', value: data.length - published.length, tone: 'blue', icon: FileEdit }] : []),
         { label: 'Bu Ay', value: published.filter((a) => a.date.slice(0, 7) === today().slice(0, 7)).length, tone: 'green', icon: CalendarDays },
         { label: 'Acil', value: published.filter((a) => a.priority === 'urgent').length, tone: 'red', icon: AlertCircle }
       ]} />
@@ -61,7 +62,7 @@ const Announcements = () => {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <Input aria-label="Ara" placeholder="Duyuru ara..." value={search} onChange={(e) => setSearch(e.target.value)} icon={Search} />
           <Select placeholder="Tüm türler" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} options={TYPES} />
-          <Select placeholder="Tüm durumlar" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} options={STATUS} />
+          {editable && <Select placeholder="Tüm durumlar" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} options={STATUS} />}
         </div>
       </Card>
 
@@ -80,12 +81,12 @@ const Announcements = () => {
               </div>
               <p className="text-gray-700 text-sm whitespace-pre-line">{a.content}</p>
               <div className="flex flex-wrap gap-2">{a.targetAudience.map((t) => <Badge key={t} tone="purple">{t}</Badge>)}</div>
-              {isManager && <div className="flex items-center gap-2 pt-3 border-t border-gray-100">
+              {editable && <div className="flex items-center gap-2 pt-3 border-t border-gray-100">
                 {a.status === 'draft'
                   ? <Button size="sm" variant="success" icon={Send} onClick={() => run(() => update(a.id, { status: 'published', date: today() }))}>Yayınla</Button>
                   : <Button size="sm" variant="outline" icon={MessageSquare} onClick={() => openWhatsApp('', `*${a.title}*\n\n${a.content}\n\n${currentInstitution.name}`)}>WhatsApp ile Paylaş</Button>}
                 <span className="flex-1" />
-                <IconButton icon={Edit2} label="Düzenle" onClick={() => open(a)} className="text-purple-600 hover:bg-purple-50" />
+                <IconButton icon={Edit2} label="Düzenle" onClick={() => open(a)} className="text-primary-600 hover:bg-primary-50" />
                 <IconButton icon={Trash2} label="Sil" className="text-red-600 hover:bg-red-50" onClick={() => confirm({
                   title: 'Duyuruyu Sil', message: `"${a.title}" kalıcı olarak silinecek.`, action: () => remove(a.id)
                 })} />

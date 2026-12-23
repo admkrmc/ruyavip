@@ -359,14 +359,14 @@ const MedicineTracking = () => {
           </div>
         </Card>
 
-        <Card className="bg-gradient-to-br from-purple-50 to-purple-100 border-purple-200">
+        <Card className="bg-gradient-to-br from-primary-50 to-primary-100 border-primary-200">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-purple-600 font-medium">Bugün Verilecek</p>
-              <p className="text-3xl font-bold text-purple-700">{stats.todayDue}</p>
+              <p className="text-sm text-primary-600 font-medium">Bugün Verilecek</p>
+              <p className="text-3xl font-bold text-primary-700">{stats.todayDue}</p>
             </div>
-            <div className="p-3 bg-purple-200 rounded-lg">
-              <Calendar size={24} className="text-purple-700" />
+            <div className="p-3 bg-primary-200 rounded-lg">
+              <Calendar size={24} className="text-primary-700" />
             </div>
           </div>
         </Card>
@@ -425,7 +425,7 @@ const MedicineTracking = () => {
                 {/* Header */}
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-full bg-gradient-to-r from-purple-600 to-pink-600 flex items-center justify-center text-white font-bold">
+                    <div className="w-12 h-12 rounded-full bg-gradient-to-r from-primary-600 to-primary-800 flex items-center justify-center text-white font-bold">
                       <Pill size={24} />
                     </div>
                     <div>
@@ -435,7 +435,7 @@ const MedicineTracking = () => {
                           <User size={14} />
                           {medicine.studentName}
                         </span>
-                        <span className="px-2 py-1 bg-purple-100 text-purple-700 rounded text-xs font-medium">
+                        <span className="px-2 py-1 bg-primary-100 text-primary-700 rounded text-xs font-medium">
                           {medicine.studentClass}
                         </span>
                       </div>
@@ -464,8 +464,8 @@ const MedicineTracking = () => {
                       {new Date(medicine.startDate).toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit' })} - {new Date(medicine.endDate).toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit' })}
                     </p>
                   </div>
-                  <div className="p-3 bg-purple-50 rounded-lg">
-                    <p className="text-xs text-purple-600 mb-1">Saatler</p>
+                  <div className="p-3 bg-primary-50 rounded-lg">
+                    <p className="text-xs text-primary-600 mb-1">Saatler</p>
                     <p className="font-semibold text-gray-800 text-xs">
                       {medicine.times.length > 0 ? medicine.times.join(', ') : 'İhtiyaç halinde'}
                     </p>

@@ -6,7 +6,7 @@ import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword } from 'firebase/auth';
 import {
   getFirestore, connectFirestoreEmulator, collection, doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc,
-  query, where, terminate, writeBatch, arrayUnion, arrayRemove, deleteField
+  query, where, terminate, writeBatch, arrayUnion, arrayRemove, deleteField, serverTimestamp
 } from 'firebase/firestore';
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error('Yalnızca emülatörde çalışır: npm run test:rules');
@@ -53,13 +53,17 @@ const createInst = (c, id, { inst = {}, bill = {}, skipBill } = {}) => {
   if (!skipBill) b.set(doc(c.db, 'billing', id), { plan: 'trial', seats: 50, activeIds: [], validUntil: inDays(14), ...bill });
   return b.commit();
 };
+const TEACH = { students: 'view', allergies: 'view', attendance: 'edit', dailyReports: 'edit', announcements: 'view', foodMenus: 'view' };
+const ALL = { students: 'edit', allergies: 'view', attendance: 'edit', dailyReports: 'edit', parents: 'edit', payments: 'edit', announcements: 'edit', foodMenus: 'edit', cleaning: 'view', staff: 'edit', settings: 'edit' };
+const MANAGER = { role: 'manager', classes: [], job: 'Müdür', allClasses: true, perms: ALL };
+const TEACHER = { role: 'teacher', classes: ['A'], job: 'Öğretmen', allClasses: false, perms: TEACH };
 const invite = (c, id, code, who, extra = {}) => setDoc(doc(c.db, `institutions/${id}/invites/${code}`), {
-  role: 'teacher', classes: ['A'], email: who.email, name: 'N', institutionName: 'Test', expiresAt: inDays(7), ...extra
+  ...TEACHER, email: who.email, name: 'N', institutionName: 'Test', expiresAt: inDays(7), ...extra
 });
 const join = (c, id, code, extra = {}, keepInvite) => {
   const b = writeBatch(c.db);
   b.update(doc(c.db, 'institutions', id), {
-    [`members.${c.uid}`]: { role: 'teacher', classes: ['A'], name: 'N', email: c.email, invite: code, ...extra },
+    [`members.${c.uid}`]: { ...TEACHER, name: 'N', email: c.email, invite: code, ...extra },
     memberIds: arrayUnion(c.uid), lastChange: c.uid
   });
   if (!keepInvite) b.delete(doc(c.db, `institutions/${id}/invites/${code}`));
@@ -83,13 +87,22 @@ let owner, manager, teacher, other, anon, late;
 before(async () => {
   [owner, manager, teacher, other, anon, late] = await Promise.all(['owner', 'manager', 'teacher', 'other', 'anon', 'late'].map(client));
   await createInst(owner, I);
-  await invite(owner, I, 'm1', manager, { role: 'manager', classes: [] });
-  await join(manager, I, 'm1', { role: 'manager', classes: [] });
-  await invite(manager, I, 't1', teacher);
+  await invite(owner, I, 'm1', manager, MANAGER);
+  await join(manager, I, 'm1', MANAGER);
+  await invite(owner, I, 't1', teacher);
   await join(teacher, I, 't1');
   await student(owner, I, 'sA');
   await student(manager, I, 'sB', { className: 'B' });
+  await setDoc(doc(owner.db, `institutions/${I}/careNotes/sA`), { name: 'sA', className: 'A', allergies: 'Fıstık' });
+  await setDoc(doc(owner.db, `institutions/${I}/careNotes/sB`), { name: 'sB', className: 'B', allergies: 'Süt' });
 });
+/** Yeni bir hesabı verilen yetkiyle kuruma katar */
+const hire = async (name, access) => {
+  const c = await client(name);
+  await invite(owner, I, `h-${name}`, c, access);
+  await join(c, I, `h-${name}`, access);
+  return c;
+};
 after(async () => { for (const [app, db] of apps) { await terminate(db); await deleteApp(app); } });
 
 test('kurucu ve müdür tüm kayıtları yönetir', async () => {
@@ -129,20 +142,200 @@ test('çalışan yalnızca kendi sınıfını görür ve işler', async () => {
   await denied(updateDoc(doc(teacher.db, 'institutions', I), { name: 'x' }));
 });
 
+test('temizlik görevlisi yalnızca yayındaki duyuruyu görür', async () => {
+  const c = await hire('temizlik', { role: 'teacher', job: 'Temizlik Personeli', classes: [], allClasses: false, perms: { announcements: 'view' } });
+  const col = (name) => collection(c.db, `institutions/${I}/${name}`);
+  await getDocs(query(col('announcements'), where('status', '==', 'published')));
+  for (const name of ['students', 'careNotes', 'attendance', 'dailyReports', 'parents', 'payments', 'foodMenus', 'staff', 'leaves', 'invites', 'announcements']) await denied(getDocs(col(name)));
+  for (const path of ['students/sA', 'careNotes/sA']) await denied(getDoc(doc(c.db, `institutions/${I}/${path}`)));
+  for (const name of ['announcements', 'payments', 'foodMenus']) await denied(setDoc(doc(col(name), 'x'), { status: 'published' }));
+  await denied(attendance(c, I, 'sA'));
+});
+
+test('temizlik: görevli yalnızca kendi alanını onaylar, bildirimi ilgili kişi görür', async () => {
+  const job = { role: 'teacher', job: 'Temizlik Personeli', classes: [], allClasses: false, perms: { announcements: 'view' } };
+  const c = await hire('temizlikci1', job);
+  const c2 = await hire('temizlikci2', job);
+  const tB = await hire('ogretmen-b', { ...TEACHER, classes: ['B'] });
+  const area = (who, id, name, className, people) => setDoc(doc(who.db, `institutions/${I}/cleaningAreas/${id}`), { name, className, people });
+  await area(owner, 'kor', 'Ana koridor', '', [c.uid, c2.uid]);
+  await area(owner, 'sinA', 'A', 'A', [c.uid]);
+  await area(owner, 'mut', 'Mutfak', '', [c2.uid]);
+  await denied(area(manager, 'x', 'X', '', []));
+  await denied(area(c, 'mut', 'Mutfak', '', [c.uid]));
+
+  const areas = (who) => collection(who.db, `institutions/${I}/cleaningAreas`);
+  assert.equal((await getDocs(query(areas(c), where('people', 'array-contains', c.uid)))).size, 2);
+  await denied(getDocs(areas(c)));
+  await denied(getDoc(doc(c.db, `institutions/${I}/cleaningAreas/mut`)));
+
+  const logs = (who) => collection(who.db, `institutions/${I}/cleaningLogs`);
+  let n = 0;
+  const log = (who, areaId, areaName, className, extra = {}) => setDoc(doc(logs(who), `l${who.uid}${n++}`), {
+    areaId, areaName, className, uid: who.uid, name: 'N', date: '2026-12-23', createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...extra });
+  await log(c, 'kor', 'Ana koridor', '');
+  await log(c2, 'kor', 'Ana koridor', '');
+  await log(c, 'sinA', 'A', 'A');
+  await denied(log(c, 'mut', 'Mutfak', '')); // atanmadığı alan
+  await denied(log(teacher, 'sinA', 'A', 'A'));
+  await denied(log(c, 'sinA', 'A', 'B')); // başka sınıfın öğretmenine
+  await denied(log(c, 'kor', 'Mutfak', ''));
+  await denied(log(c, 'kor', 'Ana koridor', '', { uid: c2.uid }));
+  await denied(log(c, 'kor', 'Ana koridor', '', { name: 'Başkası' }));
+  await denied(log(c, 'kor', 'Ana koridor', '', { createdAt: inDays(-1) })); // saat uydurulamaz
+  await denied(updateDoc(doc(logs(c), `l${c.uid}0`), { date: '2026-12-01' }));
+  await denied(deleteDoc(doc(logs(owner), `l${c.uid}0`)));
+
+  assert.equal((await getDocs(query(logs(manager), where('date', '>=', '2026-12-17')))).size, 3);
+  assert.equal((await getDocs(query(logs(c), where('uid', '==', c.uid), where('date', '==', '2026-12-23')))).size, 2);
+  const byClass = (who, cls) => getDocs(query(logs(who), where('className', 'in', cls), where('date', 'in', ['2026-12-23', '2026-12-22'])));
+  assert.equal((await byClass(teacher, ['A'])).size, 1);
+  assert.equal((await byClass(tB, ['B'])).size, 0);
+  await denied(byClass(tB, ['A']));
+  await denied(byClass(teacher, ['']));
+  await denied(getDocs(logs(teacher)));
+  await denied(byClass(c, ['A']));
+  await member(owner, I, c.uid, null);
+  await denied(log(c, 'kor', 'Ana koridor', '')); // işten ayrılan
+});
+
+test('yetki devri: yalnızca devredilen görevde ve otomatik yetki sınırında', async () => {
+  const NEWS = { announcements: 'view' };
+  const cleaner = { role: 'teacher', job: 'Temizlik Personeli', classes: [], allClasses: false, perms: NEWS };
+  const max = { 'Temizlik Personeli': { allClasses: false, perms: { announcements: 'view', foodMenus: 'view' } }, 'Öğretmen': { allClasses: false, perms: TEACH } };
+  const lead = await hire('zumre', { ...TEACHER, job: 'Zümre Öğretmeni', manages: max }); // sınıfı: A
+  const c = await hire('d-temizlik', cleaner);
+  const cook = await hire('d-asci', { ...cleaner, job: 'Aşçı' });
+  const rec = (who, extra = {}) => ({ ...cleaner, name: 'N', email: who.email, invite: `h-${who.name}`, ...extra });
+  const change = (by, who, name, extra) => member(by, I, who.uid, rec(who, { invite: `h-${name}`, ...extra }));
+
+  // yapabildikleri
+  await change(lead, c, 'd-temizlik', { perms: { announcements: 'none' } });
+  await change(lead, c, 'd-temizlik', { perms: { announcements: 'view', foodMenus: 'view' } });
+  await change(lead, c, 'd-temizlik', { job: 'Öğretmen', classes: ['A'], perms: TEACH });
+  await change(lead, c, 'd-temizlik', {});
+  const n1 = await client('d-yeni');
+  await invite(lead, I, 'dy', n1, cleaner);
+  await getDocs(query(collection(lead.db, `institutions/${I}/invites`), where('job', 'in', Object.keys(max))));
+  await denied(getDocs(collection(lead.db, `institutions/${I}/invites`)));
+  await join(n1, I, 'dy', cleaner);
+  await member(lead, I, n1.uid, null);
+
+  // yapamadıkları
+  await denied(change(lead, c, 'd-temizlik', { perms: { announcements: 'edit' } }));
+  await denied(change(lead, c, 'd-temizlik', { perms: { payments: 'view' } }));
+  await denied(change(lead, c, 'd-temizlik', { allClasses: true }));
+  await denied(change(lead, c, 'd-temizlik', { job: 'Öğretmen', classes: ['B'], perms: TEACH }));
+  await denied(change(lead, c, 'd-temizlik', { job: 'Aşçı' }));
+  await denied(change(lead, c, 'd-temizlik', { job: 'Aşçı', perms: {} }));
+  await denied(change(lead, c, 'd-temizlik', { job: 'Uydurma', perms: {} }));
+  await denied(change(lead, c, 'd-temizlik', { role: 'manager' }));
+  await denied(change(lead, c, 'd-temizlik', { role: 'owner' }));
+  await denied(change(lead, c, 'd-temizlik', { manages: max }));
+  await denied(change(lead, c, 'd-temizlik', { email: 'baska@test.local' }));
+  await denied(change(lead, cook, 'd-asci', { job: 'Aşçı', perms: {} })); // devredilmemiş görev
+  await denied(member(lead, I, cook.uid, null));
+  await denied(member(lead, I, manager.uid, null));
+  await denied(member(lead, I, owner.uid, null));
+  await denied(member(lead, I, lead.uid, { ...TEACHER, job: 'Öğretmen', name: 'N', email: lead.email, invite: 'h-zumre' })); // kendisi
+  await denied(invite(lead, I, 'dz', n1, { ...cleaner, job: 'Aşçı' }));
+  await denied(invite(lead, I, 'dz', n1, { ...cleaner, job: 'Aşçı', perms: {} }));
+  await denied(invite(lead, I, 'dz', n1, { ...cleaner, perms: { students: 'view' } }));
+  await denied(invite(lead, I, 'dz', n1, { ...cleaner, manages: max }));
+  await denied(invite(c, I, 'dz', n1, cleaner)); // devir almamış kişi
+  await denied(invite(manager, I, 'dz', n1, cleaner));
+
+  // kurucunun verdiği fazlalık korunabilir ama yenisi eklenemez
+  await change(owner, c, 'd-temizlik', { perms: { payments: 'view' } });
+  await change(lead, c, 'd-temizlik', { perms: { payments: 'view', announcements: 'view' } });
+  await denied(change(lead, c, 'd-temizlik', { perms: { payments: 'edit' } }));
+  // kendisi yetki dağıtan kişiye dokunulamaz; devir geri alınınca biter
+  await change(owner, c, 'd-temizlik', { manages: max });
+  await denied(change(lead, c, 'd-temizlik', {}));
+  await change(owner, c, 'd-temizlik', { manages: {} });
+  await member(owner, I, lead.uid, { ...TEACHER, job: 'Zümre Öğretmeni', name: 'N', email: lead.email, invite: 'h-zumre', manages: {} });
+  await denied(change(lead, c, 'd-temizlik', {}));
+  await denied(member(owner, I, c.uid, rec(c, { manages: { 'Müdür': { allClasses: true, perms: ALL } } })));
+});
+
+test('aşçı menüyü ve alerjileri görür, öğrenci kartını göremez', async () => {
+  const c = await hire('asci', { role: 'teacher', job: 'Aşçı', classes: [], allClasses: true, perms: { allergies: 'view', foodMenus: 'edit', announcements: 'view' } });
+  const col = (name) => collection(c.db, `institutions/${I}/${name}`);
+  assert.equal((await getDocs(col('careNotes'))).size, 2);
+  await setDoc(doc(col('foodMenus'), '2026-12-22'), { date: '2026-12-22' });
+  for (const name of ['students', 'parents', 'payments']) await denied(getDocs(col(name)));
+  await denied(setDoc(doc(col('careNotes'), 'sA'), { name: 'sA', className: 'A', allergies: '' }));
+});
+
+test('muhasebe ödemeyi yönetir, öğrenciyi değiştiremez', async () => {
+  const c = await hire('muhasebe', { role: 'teacher', job: 'Muhasebe', classes: [], allClasses: true, perms: { students: 'view', parents: 'view', payments: 'edit' } });
+  await setDoc(doc(c.db, `institutions/${I}/payments/m1`), { amount: 5 });
+  assert.ok((await getDocs(collection(c.db, `institutions/${I}/students`))).size >= 2);
+  await denied(student(c, I, 'sM'));
+  await denied(setDoc(doc(c.db, `institutions/${I}/parents/x`), { name: 'x' }));
+  await denied(getDocs(collection(c.db, `institutions/${I}/attendance`)));
+});
+
+test('kurucu müdürün bölümünü kapatabilir, değişiklik hemen geçerlidir', async () => {
+  const c = await hire('mudur2', MANAGER);
+  await getDocs(collection(c.db, `institutions/${I}/payments`));
+  await updateDoc(doc(c.db, 'institutions', I), { name: 'Müdür değiştirdi' });
+  await member(owner, I, c.uid, { ...MANAGER, name: 'M', email: c.email, perms: { ...ALL, payments: 'none', settings: 'none', students: 'view' } });
+  await denied(getDocs(collection(c.db, `institutions/${I}/payments`)));
+  await denied(updateDoc(doc(c.db, 'institutions', I), { name: 'x' }));
+  await denied(student(c, I, 'sZ'));
+  await getDocs(collection(c.db, `institutions/${I}/students`));
+});
+
+test('yalnız görüntüleyen değiştiremez, öğretmen alerjiyi kendi sınıfında görür', async () => {
+  const c = await hire('izleyen', { ...TEACHER, perms: { ...TEACH, attendance: 'view' } });
+  await getDocs(query(collection(c.db, `institutions/${I}/attendance`), where('className', 'in', ['A'])));
+  await denied(attendance(c, I, 'sA'));
+  assert.equal((await getDocs(query(collection(c.db, `institutions/${I}/careNotes`), where('className', 'in', ['A'])))).size, 1);
+  await denied(getDocs(collection(c.db, `institutions/${I}/careNotes`)));
+});
+
+test('sınıfıyla sınırlı kişi öğrenciyi başka sınıfa taşıyamaz', async () => {
+  const c = await hire('sinifli', { ...TEACHER, perms: { ...TEACH, students: 'edit', parents: 'edit' } });
+  await student(c, I, 'sS');
+  await denied(student(c, I, 'sT', { className: 'B' }));
+  await denied(updateDoc(doc(c.db, `institutions/${I}/students/sS`), { className: 'B' }));
+  await denied(updateDoc(doc(c.db, `institutions/${I}/students/sB`), { name: 'x' }));
+});
+
+test('yetkisi onaylanmamış eski üye eski sınırlarıyla çalışır', async () => {
+  const c = await hire('eski', TEACHER);
+  const fields = { role: { stringValue: 'teacher' }, classes: { arrayValue: { values: [{ stringValue: 'A' }] } }, name: { stringValue: 'E' }, email: { stringValue: c.email } };
+  const res = await fetch(`http://${HOST}/v1/projects/demo-ruyavip/databases/(default)/documents/institutions/${I}?updateMask.fieldPaths=${encodeURIComponent(`members.\`${c.uid}\``)}`, {
+    method: 'PATCH', headers: { Authorization: 'Bearer owner', 'content-type': 'application/json' },
+    body: JSON.stringify({ fields: { members: { mapValue: { fields: { [c.uid]: { mapValue: { fields } } } } } } })
+  });
+  assert.equal(res.status, 200, await res.text());
+  await attendance(c, I, 'sA');
+  await denied(getDocs(collection(c.db, `institutions/${I}/payments`)));
+  await denied(getDocs(collection(c.db, `institutions/${I}/staff`)));
+});
+
 test('kimse kendi yetkisini yükseltemez', async () => {
-  const boss = { role: 'owner', classes: [], name: 'N', email: teacher.email };
+  const boss = { ...MANAGER, role: 'owner', name: 'N', email: teacher.email };
   await denied(member(teacher, I, teacher.uid, boss));
   await denied(member(teacher, I, manager.uid, null));
   await denied(member(manager, I, manager.uid, boss));
   await denied(member(manager, I, owner.uid, null));
   await denied(member(manager, I, teacher.uid, { ...boss, role: 'manager' }));
+  await denied(member(manager, I, teacher.uid, { ...TEACHER, name: 'N', email: teacher.email }));
+  await denied(member(teacher, I, teacher.uid, { ...TEACHER, name: 'N', email: teacher.email, perms: ALL }));
+  await denied(member(owner, I, teacher.uid, boss));
+  await denied(member(owner, I, teacher.uid, { ...TEACHER, name: 'N', email: teacher.email, perms: { payments: 'hepsi' } }));
+  await denied(member(owner, I, teacher.uid, { ...TEACHER, name: 'N', email: teacher.email, perms: { uydurma: 'edit' } }));
   await denied(member(owner, I, owner.uid, null));
   await denied(member(owner, I, other.uid, { ...boss, role: 'teacher' })); // davetsiz ekleme
   await denied(updateDoc(doc(owner.db, 'institutions', I), { memberIds: arrayUnion(other.uid), lastChange: other.uid }));
-  await denied(invite(manager, I, 'x1', other, { role: 'manager' }));
+  await denied(invite(manager, I, 'x1', other));
+  await denied(getDocs(collection(manager.db, `institutions/${I}/invites`)));
   await denied(invite(teacher, I, 'x2', other));
   await denied(invite(owner, I, 'x3', other, { role: 'owner' }));
-  await member(manager, I, teacher.uid, { role: 'teacher', classes: ['A'], name: 'N2', email: teacher.email });
+  await member(owner, I, teacher.uid, { ...TEACHER, name: 'N2', email: teacher.email });
 });
 
 test('davet: yalnızca doğru e-posta, doğru yetki, tek kullanım, süresi içinde', async () => {
@@ -151,6 +344,8 @@ test('davet: yalnızca doğru e-posta, doğru yetki, tek kullanım, süresi içi
   await denied(join(other, I, 'j1', { email: late.email }));
   await denied(join(late, I, 'j1', { role: 'manager' }));
   await denied(join(late, I, 'j1', { classes: ['A', 'B'] }));
+  await denied(join(late, I, 'j1', { perms: ALL }));
+  await denied(join(late, I, 'j1', { allClasses: true }));
   await denied(join(late, I, 'j1', {}, true));
   await denied(deleteDoc(doc(late.db, `institutions/${I}/invites/j1`)));
   await serverSet(`institutions/${I}/invites/j1`, { expiresAt: { timestampValue: inDays(-1).toISOString() } });
@@ -158,7 +353,7 @@ test('davet: yalnızca doğru e-posta, doğru yetki, tek kullanım, süresi içi
   await invite(owner, I, 'j2', late);
   await join(late, I, 'j2');
   assert.equal((await getDoc(doc(owner.db, `institutions/${I}/invites/j2`))).exists(), false);
-  await member(manager, I, late.uid, null); // çıkarılınca erişim biter
+  await member(owner, I, late.uid, null); // çıkarılınca erişim biter
   await denied(getDoc(doc(late.db, 'institutions', I)));
   await denied(join(late, I, 'j2'));
 });

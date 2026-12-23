@@ -320,14 +320,14 @@ const ShuttleTracking = () => {
           </div>
         </Card>
 
-        <Card className="bg-gradient-to-br from-purple-50 to-purple-100 border-purple-200">
+        <Card className="bg-gradient-to-br from-primary-50 to-primary-100 border-primary-200">
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-purple-600 font-medium">Servis Öğrencisi</p>
-              <p className="text-3xl font-bold text-purple-700">{stats.totalStudents}</p>
+              <p className="text-sm text-primary-600 font-medium">Servis Öğrencisi</p>
+              <p className="text-3xl font-bold text-primary-700">{stats.totalStudents}</p>
             </div>
-            <div className="p-3 bg-purple-200 rounded-lg">
-              <Users size={24} className="text-purple-700" />
+            <div className="p-3 bg-primary-200 rounded-lg">
+              <Users size={24} className="text-primary-700" />
             </div>
           </div>
         </Card>
@@ -435,8 +435,8 @@ const ShuttleTracking = () => {
                     <p className="text-xs text-green-600 mb-1">Durak Sayısı</p>
                     <p className="font-semibold text-gray-800">{route.stops.length}</p>
                   </div>
-                  <div className="p-3 bg-purple-50 rounded-lg">
-                    <p className="text-xs text-purple-600 mb-1">Öğrenci</p>
+                  <div className="p-3 bg-primary-50 rounded-lg">
+                    <p className="text-xs text-primary-600 mb-1">Öğrenci</p>
                     <p className="font-semibold text-gray-800">{route.students.length}</p>
                   </div>
                 </div>
@@ -487,7 +487,7 @@ const ShuttleTracking = () => {
                   <h4 className="text-sm font-semibold text-gray-700 mb-2">Öğrenciler</h4>
                   <div className="flex flex-wrap gap-2">
                     {route.students.slice(0, 5).map((student) => (
-                      <span key={student.id} className="px-3 py-1 bg-purple-100 text-purple-700 rounded-lg text-xs font-medium">
+                      <span key={student.id} className="px-3 py-1 bg-primary-100 text-primary-700 rounded-lg text-xs font-medium">
                         {student.name}
                       </span>
                     ))}
@@ -516,7 +516,7 @@ const ShuttleTracking = () => {
                     Biniş/İniş Kaydet
                   </button>
                   <button
-                    className="flex-1 px-3 py-2 bg-purple-50 hover:bg-purple-100 text-purple-700 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2"
+                    className="flex-1 px-3 py-2 bg-primary-50 hover:bg-primary-100 text-primary-700 rounded-lg text-sm font-medium transition-colors flex items-center justify-center gap-2"
                     onClick={() => handleViewMap(route)}
                   >
                     <MapPin size={16} />
@@ -591,7 +591,7 @@ const ShuttleTracking = () => {
                     type="checkbox"
                     checked={routeFormData.students.includes(student.id)}
                     onChange={() => handleStudentToggle(student.id)}
-                    className="w-4 h-4 text-purple-600 rounded focus:ring-purple-500"
+                    className="w-4 h-4 text-primary-600 rounded focus:ring-primary-500"
                   />
                   <div className="text-sm">
                     <p className="font-medium">{student.name}</p>
@@ -648,7 +648,7 @@ const ShuttleTracking = () => {
                   {selectedRoute.stops.map((stop, idx) => (
                     <div key={stop.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
                       <div className="flex items-center gap-3">
-                        <span className="w-8 h-8 bg-purple-100 text-purple-700 rounded-full flex items-center justify-center font-semibold text-sm">
+                        <span className="w-8 h-8 bg-primary-100 text-primary-700 rounded-full flex items-center justify-center font-semibold text-sm">
                           {idx + 1}
                         </span>
                         <div>
@@ -806,7 +806,7 @@ const ShuttleTracking = () => {
               <div className="space-y-2">
                 {selectedRoute.stops.map((stop, idx) => (
                   <div key={stop.id} className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg">
-                    <span className="w-8 h-8 bg-purple-600 text-white rounded-full flex items-center justify-center font-semibold text-sm">
+                    <span className="w-8 h-8 bg-primary-600 text-white rounded-full flex items-center justify-center font-semibold text-sm">
                       {idx + 1}
                     </span>
                     <div className="flex-1">

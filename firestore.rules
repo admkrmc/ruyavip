@@ -3,7 +3,10 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // Listelenmeyen her yol varsayılan olarak kapalıdır.
-    // Roller: owner (kurucu), manager (müdür), teacher (çalışan, yalnızca kendi sınıfları)
+    // Roller: owner (kurucu), manager (müdür), teacher (çalışan).
+    // Kurucu her şeyi yapar. Diğerlerinin bölüm yetkisi members[uid].perms içindedir
+    // ({ bölüm: 'none' | 'view' | 'edit' }) ve yalnızca kurucu değiştirir.
+    // Bölüm adları src/utils/permissions.js ile aynı olmalıdır.
 
     function instPath(id) { return /databases/$(database)/documents/institutions/$(id); }
     function billPath(id) { return /databases/$(database)/documents/billing/$(id); }
@@ -14,11 +17,61 @@ service cloud.firestore {
     }
     function roleOf(id) { return roleIn(get(instPath(id)).data.members); }
     function isMember(id) { return roleOf(id) != 'none'; }
-    function isManager(id) { return roleOf(id) in ['owner', 'manager']; }
-    function canUseClass(id, className) {
-      let role = roleOf(id);
-      return role in ['owner', 'manager']
-        || (role == 'teacher' && className in get(instPath(id)).data.members[request.auth.uid].classes);
+
+    // Yetkileri henüz onaylanmamış eski üyeler (perms alanı yok)
+    function legacyPerms(role) {
+      return role == 'manager'
+        ? {'students': 'edit', 'allergies': 'view', 'attendance': 'edit', 'dailyReports': 'edit', 'parents': 'edit',
+           'payments': 'edit', 'announcements': 'edit', 'foodMenus': 'edit', 'cleaning': 'view', 'staff': 'edit', 'settings': 'edit'}
+        : {'students': 'view', 'allergies': 'view', 'attendance': 'edit', 'dailyReports': 'edit', 'announcements': 'view', 'foodMenus': 'view'};
+    }
+    function levelIn(members, module) {
+      return !signedIn() || !(request.auth.uid in members) ? 'none'
+        : members[request.auth.uid].role == 'owner' ? 'edit'
+        : members[request.auth.uid].get('perms', legacyPerms(members[request.auth.uid].role)).get(module, 'none');
+    }
+    function canView(id, module) { return levelIn(get(instPath(id)).data.members, module) in ['view', 'edit']; }
+    function canEdit(id, module) { return levelIn(get(instPath(id)).data.members, module) == 'edit'; }
+    function inScope(id, className) {
+      let me = get(instPath(id)).data.members[request.auth.uid];
+      return me.role in ['owner', 'manager'] || me.get('allClasses', false) == true || className in me.classes;
+    }
+    function validPerms(perms) {
+      return perms is map
+        && perms.keys().hasOnly(['students', 'allergies', 'attendance', 'dailyReports', 'parents', 'payments', 'announcements', 'foodMenus', 'cleaning', 'staff', 'settings'])
+        && perms.values().hasOnly(['none', 'view', 'edit']);
+    }
+    // Yetki devri: kurucu, members[uid].manages = { görev: { allClasses, perms } } ile bazı görevleri başkasına bırakır.
+    // Devredilen kişi o görevlerde bu üst sınırı aşamaz; yalnızca kurucunun önceden verdiği fazlalık korunabilir.
+    function managed(id) { return get(instPath(id)).data.members[request.auth.uid].get('manages', {}); }
+    function levelOk(module, perms, max, old) {
+      let v = perms.get(module, 'none');
+      let m = max.get(module, 'none');
+      return v == 'none' || m == 'edit' || v == m || v == old.get(module, 'none');
+    }
+    function permsOk(perms, max, old) {
+      return levelOk('students', perms, max, old) && levelOk('allergies', perms, max, old)
+        && levelOk('attendance', perms, max, old) && levelOk('dailyReports', perms, max, old)
+        && levelOk('parents', perms, max, old) && levelOk('payments', perms, max, old)
+        && levelOk('announcements', perms, max, old) && levelOk('foodMenus', perms, max, old)
+        && levelOk('cleaning', perms, max, old) && levelOk('staff', perms, max, old)
+        && levelOk('settings', perms, max, old);
+    }
+    function delegateMayGrant(id, d, old) {
+      let me = get(instPath(id)).data.members[request.auth.uid];
+      let max = me.get('manages', {})[d.job];
+      // "d.job in" şart: kurallarda (hata || doğru) doğru sayılır, eksik sınır tek başına reddetmez.
+      return validAccess(d) && d.job in me.get('manages', {}) && d.role == 'teacher' && d.get('manages', {}).size() == 0
+        && permsOk(d.perms, max.perms, old.get('perms', {}))
+        && (!d.allClasses || max.allClasses || old.get('allClasses', false))
+        && (me.role == 'manager' || me.get('allClasses', false) || d.classes.hasOnly(me.classes.concat(old.get('classes', []))));
+    }
+
+    // Davet ve üye kaydındaki yetki alanları
+    function validAccess(d) {
+      return d.role in ['manager', 'teacher'] && d.classes is list && d.classes.size() <= 100
+        && d.job is string && d.job.size() <= 40 && d.allClasses is bool && validPerms(d.perms)
+        && d.get('manages', {}) is map && d.get('manages', {}).size() <= 20 && !('Müdür' in d.get('manages', {}));
     }
 
     // Kullanım süresi: ücretli pakette bitişten sonra 15 gün ek süre
@@ -33,7 +86,7 @@ service cloud.firestore {
     }
 
     // Öğrenci hakkı. Paket, hak sayısı ve süre uygulamadan değiştirilemez;
-    // yöneticiler yalnızca hakkı kullanan öğrencilerin listesini günceller.
+    // öğrenci düzenleyebilenler yalnızca hakkı kullanan öğrencilerin listesini günceller.
     match /billing/{institutionId} {
       allow get: if isMember(institutionId);
       allow create: if signedIn()
@@ -45,7 +98,7 @@ service cloud.firestore {
         && request.resource.data.activeIds == []
         && request.resource.data.validUntil is timestamp
         && request.resource.data.validUntil <= request.time + duration.value(15, 'd');
-      allow update: if isManager(institutionId)
+      allow update: if canEdit(institutionId, 'students')
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activeIds', 'updatedAt'])
         && request.resource.data.activeIds is list
         && (request.resource.data.activeIds.size() <= resource.data.activeIds.size()
@@ -68,22 +121,38 @@ service cloud.firestore {
           && d.memberIds.size() == d.members.size()
           && d.memberIds.toSet() == d.members.keys().toSet();
       }
+      // Yalnızca kurucu: başkasının yetkisini değiştirir veya onu çıkarır. Kurucu yetkisi verilemez.
       function managesMember(uid) {
-        let me = roleIn(resource.data.members);
         let after = request.resource.data.members;
-        return uid in resource.data.members
-          && resource.data.members[uid].role in (me == 'owner' ? ['manager', 'teacher'] : ['teacher'])
-          && (!(uid in after)
-            || (after[uid].role in (me == 'owner' ? ['manager', 'teacher'] : ['teacher']) && after[uid].classes is list));
+        return roleIn(resource.data.members) == 'owner'
+          && uid in resource.data.members
+          && resource.data.members[uid].role != 'owner'
+          && (!(uid in after) || validAccess(after[uid]));
+      }
+      // Devredilen kişi: yalnızca yönettiği görevdeki, kendisi yetki dağıtmayan kişiyi değiştirir veya çıkarır.
+      function delegateManages(uid) {
+        let before = resource.data.members[uid];
+        let after = request.resource.data.members;
+        return isMember(institutionId) && uid != request.auth.uid
+          && before.role == 'teacher'
+          && before.get('job', '') in managed(institutionId)
+          && before.get('manages', {}).size() == 0
+          && (!(uid in after) || (
+            after[uid].diff(before).affectedKeys().hasOnly(['job', 'role', 'classes', 'allClasses', 'perms'])
+            && delegateMayGrant(institutionId, after[uid], before)));
       }
       function joinsByInvite(uid) {
         let me = request.resource.data.members[uid];
         let path = /databases/$(database)/documents/institutions/$(institutionId)/invites/$(me.invite);
         let invite = get(path).data;
         return !(uid in resource.data.members)
-          && me.keys().hasOnly(['role', 'classes', 'name', 'email', 'invite'])
+          && me.keys().hasOnly(['role', 'classes', 'name', 'email', 'invite', 'job', 'allClasses', 'perms', 'manages'])
           && me.name is string && me.name.size() <= 100
           && me.role == invite.role && me.classes == invite.classes
+          && me.get('job', null) == invite.get('job', null)
+          && me.get('allClasses', null) == invite.get('allClasses', null)
+          && me.get('perms', null) == invite.get('perms', null)
+          && me.get('manages', null) == invite.get('manages', null)
           && me.email == invite.email && invite.email == request.auth.token.email
           && request.time < invite.expiresAt
           && !existsAfter(path); // davet tek kullanımlıktır
@@ -96,12 +165,11 @@ service cloud.firestore {
         && roleIn(request.resource.data.members) == 'owner'
         && existsAfter(billPath(institutionId))
         && validInstitution();
-      allow update: if roleIn(resource.data.members) in ['owner', 'manager']
+      allow update: if levelIn(resource.data.members, 'settings') == 'edit'
         && changed().hasOnly(['name', 'classes', 'updatedAt'])
         && validInstitution();
-      allow update: if roleIn(resource.data.members) in ['owner', 'manager']
-        && validMemberChange(request.resource.data.lastChange)
-        && managesMember(request.resource.data.lastChange);
+      allow update: if validMemberChange(request.resource.data.lastChange)
+        && (managesMember(request.resource.data.lastChange) || delegateManages(request.resource.data.lastChange));
       allow update: if signedIn()
         && request.resource.data.lastChange == request.auth.uid
         && validMemberChange(request.auth.uid)
@@ -110,14 +178,15 @@ service cloud.firestore {
       // Davet kodu tahmin edilemez; bağlantıyı bilen kişi daveti görebilir.
       match /invites/{code} {
         allow get: if true;
-        allow list: if isManager(institutionId);
-        allow create: if request.resource.data.role in
-            (roleOf(institutionId) == 'owner' ? ['manager', 'teacher'] : roleOf(institutionId) == 'manager' ? ['teacher'] : [])
-          && request.resource.data.classes is list
+        allow list: if roleOf(institutionId) == 'owner'
+          || (isMember(institutionId) && resource.data.job in managed(institutionId));
+        allow create: if (roleOf(institutionId) == 'owner' ? validAccess(request.resource.data)
+            : isMember(institutionId) && delegateMayGrant(institutionId, request.resource.data, {}))
           && request.resource.data.email is string
           && request.resource.data.expiresAt is timestamp
           && request.resource.data.expiresAt <= request.time + duration.value(8, 'd');
-        allow delete: if isManager(institutionId)
+        allow delete: if roleOf(institutionId) == 'owner'
+          || (isMember(institutionId) && resource.data.get('job', '') in managed(institutionId) && resource.data.get('manages', {}).size() == 0)
           || (signedIn() && resource.data.email == request.auth.token.email
             && request.auth.uid in getAfter(instPath(institutionId)).data.members);
       }
@@ -127,36 +196,80 @@ service cloud.firestore {
         function seatMatches() {
           return (request.resource.data.status == 'active') == (studentId in getAfter(billPath(institutionId)).data.activeIds);
         }
-        allow get: if isManager(institutionId) || resource == null && isMember(institutionId) || canUseClass(institutionId, resource.data.className);
-        allow list: if canUseClass(institutionId, resource.data.className);
-        allow create: if isManager(institutionId) && isOpen(institutionId) && seatMatches();
-        allow update: if isManager(institutionId) && seatMatches()
+        allow get: if canView(institutionId, 'students') && (resource == null || inScope(institutionId, resource.data.className));
+        allow list: if canView(institutionId, 'students') && inScope(institutionId, resource.data.className);
+        allow create: if canEdit(institutionId, 'students') && inScope(institutionId, request.resource.data.className)
+          && isOpen(institutionId) && seatMatches();
+        allow update: if canEdit(institutionId, 'students') && seatMatches()
+          && inScope(institutionId, resource.data.className) && inScope(institutionId, request.resource.data.className)
           && (isOpen(institutionId) || request.resource.data.status == 'passive');
-        allow delete: if isManager(institutionId)
+        allow delete: if canEdit(institutionId, 'students') && inScope(institutionId, resource.data.className)
           && !(studentId in getAfter(billPath(institutionId)).data.activeIds);
+      }
+
+      // Öğrenci kartındaki alerjinin kopyası: yalnızca ad, sınıf ve alerji.
+      // Mutfak gibi öğrenci kartını görmemesi gerekenler buradan okur.
+      match /careNotes/{studentId} {
+        allow get: if canView(institutionId, 'allergies') && (resource == null || inScope(institutionId, resource.data.className));
+        allow list: if canView(institutionId, 'allergies') && inScope(institutionId, resource.data.className);
+        allow create, update: if canEdit(institutionId, 'students')
+          && inScope(institutionId, request.resource.data.className)
+          && request.resource.data.keys().hasOnly(['name', 'className', 'allergies', 'createdAt', 'updatedAt']);
+        allow delete: if canEdit(institutionId, 'students') && (resource == null || inScope(institutionId, resource.data.className));
+      }
+
+      // Temizlik alanı: className boşsa ortak alandır. Görevli yalnızca kendisine atananı görür.
+      match /cleaningAreas/{areaId} {
+        allow read: if canView(institutionId, 'cleaning')
+          || (isMember(institutionId) && request.auth.uid in resource.data.people);
+        allow create, update: if canEdit(institutionId, 'cleaning') && isOpen(institutionId)
+          && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 100
+          && request.resource.data.className is string
+          && request.resource.data.people is list && request.resource.data.people.size() <= 50;
+        allow delete: if canEdit(institutionId, 'cleaning');
+      }
+
+      // Temizlik onayı: yalnızca alanın görevlisi ekler, saati sunucu yazar, sonradan değiştirilemez.
+      match /cleaningLogs/{logId} {
+        function matchesArea(d) {
+          let area = get(/databases/$(database)/documents/institutions/$(institutionId)/cleaningAreas/$(d.areaId)).data;
+          return request.auth.uid in area.people && d.areaName == area.name && d.className == area.className;
+        }
+        function byMe(d) {
+          return d.uid == request.auth.uid && d.name == get(instPath(institutionId)).data.members[request.auth.uid].name;
+        }
+        allow read: if canView(institutionId, 'cleaning')
+          || (isMember(institutionId) && resource.data.uid == request.auth.uid)
+          || (canView(institutionId, 'attendance') && resource.data.className != '' && inScope(institutionId, resource.data.className));
+        allow create: if isMember(institutionId) && isOpen(institutionId)
+          && request.resource.data.keys().hasOnly(['areaId', 'areaName', 'className', 'uid', 'name', 'date', 'createdAt', 'updatedAt'])
+          && byMe(request.resource.data) && matchesArea(request.resource.data)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}');
       }
 
       // Sınıf bazlı kayıtlar: çalışan yalnızca kendi sınıflarına erişir.
       match /{collection}/{docId} {
         function perClass() { return collection in ['attendance', 'dailyReports']; }
-        function shared() { return collection in ['foodMenus', 'announcements']; }
-        function managerOnly() { return collection in ['parents', 'payments', 'staff', 'leaves']; }
+        function general() { return collection in ['foodMenus', 'announcements', 'parents', 'payments', 'staff', 'leaves']; }
+        function module() { return collection == 'leaves' ? 'staff' : collection; }
 
-        allow get: if perClass() && (resource == null ? isMember(institutionId) : canUseClass(institutionId, resource.data.className));
-        allow list: if perClass() && canUseClass(institutionId, resource.data.className);
-        allow create: if perClass() && canUseClass(institutionId, request.resource.data.className)
+        allow get: if perClass() && canView(institutionId, collection) && (resource == null || inScope(institutionId, resource.data.className));
+        allow list: if perClass() && canView(institutionId, collection) && inScope(institutionId, resource.data.className);
+        allow create: if perClass() && canEdit(institutionId, collection) && inScope(institutionId, request.resource.data.className)
           && isOpen(institutionId)
           && request.resource.data.studentId in get(billPath(institutionId)).data.activeIds;
-        allow update: if perClass() && canUseClass(institutionId, resource.data.className)
-          && canUseClass(institutionId, request.resource.data.className)
+        allow update: if perClass() && canEdit(institutionId, collection)
+          && inScope(institutionId, resource.data.className)
+          && inScope(institutionId, request.resource.data.className)
           && request.resource.data.studentId == resource.data.studentId
           && isOpen(institutionId);
-        allow delete: if perClass() && canUseClass(institutionId, resource.data.className) && isOpen(institutionId);
+        allow delete: if perClass() && canEdit(institutionId, collection) && inScope(institutionId, resource.data.className) && isOpen(institutionId);
 
-        allow read: if collection == 'foodMenus' && isMember(institutionId);
-        allow read: if collection == 'announcements' && isMember(institutionId) && resource.data.status == 'published';
-        allow read: if (shared() || managerOnly()) && isManager(institutionId);
-        allow write: if (shared() || managerOnly()) && isManager(institutionId) && isOpen(institutionId);
+        // Taslak duyuruları yalnızca duyuru düzenleyebilenler görür.
+        allow read: if general() && canView(institutionId, module())
+          && (collection != 'announcements' || canEdit(institutionId, 'announcements') || resource.data.status == 'published');
+        allow write: if general() && canEdit(institutionId, module()) && isOpen(institutionId);
       }
     }
   }

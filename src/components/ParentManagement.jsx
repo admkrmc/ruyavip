@@ -5,6 +5,7 @@ import { Button } from './ui/Button';
 import { Input, Select } from './ui/Input';
 import { FormModal } from './ui/FormModal';
 import { Avatar, Badge, CheckboxGroup, DataState, IconButton, PageHeader } from './ui/Page';
+import { useAuth } from '../contexts/AuthContext';
 import { useFirestore } from '../hooks/useFirestore';
 import { useForm } from '../hooks/useForm';
 import { useDialog } from '../hooks/useDialog';
@@ -18,6 +19,7 @@ const EMPTY = {
 const RELATIONSHIPS = toOptions(['Anne', 'Baba', 'Büyükanne', 'Büyükbaba', 'Vasi', 'Diğer']);
 
 const ParentManagement = () => {
+  const editable = useAuth().canEdit('parents');
   const { data: parents, loading, error, add, update, remove } = useFirestore('parents');
   const { data: students } = useFirestore('students');
   const { form, field, toggle, reset, validate } = useForm(EMPTY, validationSchemas.parent);
@@ -45,8 +47,8 @@ const ParentManagement = () => {
   return (
     <div className="space-y-6 animate-fadeIn">
       <PageHeader title="Veliler" description={`${parents.length} veli kayıtlı`}>
-        <Button variant="outline" icon={Download} onClick={exportList} disabled={!filtered.length}>Excel İndir</Button>
-        <Button icon={Plus} onClick={() => open()}>Yeni Veli</Button>
+        {editable && <Button variant="outline" icon={Download} onClick={exportList} disabled={!filtered.length}>Excel İndir</Button>}
+        {editable && <Button icon={Plus} onClick={() => open()}>Yeni Veli</Button>}
       </PageHeader>
 
       <Card>
@@ -66,8 +68,8 @@ const ParentManagement = () => {
                 </div>
               </div>
               <div className="space-y-2 pt-3 border-t border-gray-100 text-sm text-gray-600">
-                <p className="flex items-center gap-2"><Phone size={16} className="text-purple-600" /> {p.phone}</p>
-                {p.email && <a href={`mailto:${p.email}`} className="flex items-center gap-2 truncate hover:text-purple-600"><Mail size={16} className="text-purple-600" /> {p.email}</a>}
+                <p className="flex items-center gap-2"><Phone size={16} className="text-primary-600" /> {p.phone}</p>
+                {p.email && <a href={`mailto:${p.email}`} className="flex items-center gap-2 truncate hover:text-primary-600"><Mail size={16} className="text-primary-600" /> {p.email}</a>}
               </div>
               <div className="flex flex-wrap gap-2">
                 {childrenOf(p).map((s) => <Badge key={s.id} tone="purple">{s.name}</Badge>)}
@@ -75,12 +77,12 @@ const ParentManagement = () => {
               <div className="flex items-center gap-2 pt-3 border-t border-gray-100">
                 <a href={`tel:${p.phone.replace(/\s/g, '')}`} className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg text-sm font-medium"><Phone size={16} /> Ara</a>
                 <button type="button" onClick={() => openWhatsApp(p.phone)} className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-green-50 hover:bg-green-100 text-green-700 rounded-lg text-sm font-medium"><MessageSquare size={16} /> WhatsApp</button>
-                <IconButton icon={Edit2} label="Düzenle" onClick={() => open(p)} className="text-purple-600 hover:bg-purple-50" />
+                {editable && <><IconButton icon={Edit2} label="Düzenle" onClick={() => open(p)} className="text-primary-600 hover:bg-primary-50" />
                 <IconButton icon={Trash2} label="Sil" className="text-red-600 hover:bg-red-50" onClick={() => confirm({
                   title: 'Veliyi Sil',
                   message: `${p.name} kalıcı olarak silinecek. Öğrenci kaydı silinmez.`,
                   action: () => remove(p.id)
-                })} />
+                })} /></>}
               </div>
             </Card>
           ))}

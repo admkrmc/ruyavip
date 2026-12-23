@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { Building2 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { Input } from './ui/Input';
 import { Button } from './ui/Button';
 import { ClassListEditor } from './InstitutionForm';
 import { TRIAL_DAYS, TRIAL_SEATS } from '../utils/billing';
 import { errorMessage } from '../utils/errors';
+import logo from '../assets/logo.svg';
 
 /** İlk girişte, henüz kurumu olmayan yöneticiye gösterilir. */
 const InstitutionSetup = () => {
@@ -34,7 +34,7 @@ const InstitutionSetup = () => {
     <div className="min-h-screen flex items-center justify-center p-4 bg-gray-50">
       <form onSubmit={handleSubmit} noValidate className="bg-white rounded-2xl shadow-lg p-8 w-full max-w-lg space-y-6">
         <div>
-          <Building2 className="w-10 h-10 text-purple-600 mb-3" />
+          <img src={logo} alt="" className="w-20 h-20 mb-4" />
           <h1 className="text-2xl font-bold text-gray-800">Kurumunuzu oluşturun</h1>
           <p className="text-gray-600 mt-1">{currentUser.email} hesabına bağlı bir kurum yok. {TRIAL_DAYS} gün boyunca {TRIAL_SEATS} öğrenciye kadar ücretsiz deneyin, kart gerekmez.</p>
           <p className="text-gray-600 mt-2">Bir kurumda çalışıyorsanız kurum açmayın; müdürünüzün gönderdiği davet bağlantısını açın.</p>

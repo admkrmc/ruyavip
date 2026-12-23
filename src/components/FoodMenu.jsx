@@ -17,19 +17,21 @@ const DIETS = toOptions(['Vejetaryen', 'Vegan', 'Glutensiz', 'Laktozsuz', 'Helal
 const EMPTY = { items: '', calories: '', allergens: [], dietaryOptions: [] };
 
 const FoodMenu = () => {
-  const { currentInstitution, isManager } = useAuth();
+  const { currentInstitution, canEdit, canView } = useAuth();
+  const editable = canEdit('foodMenus');
   const [weekOffset, setWeekOffset] = useState(0);
   const monday = addDays(getWeekStart(), weekOffset * 7);
   const days = [0, 1, 2, 3, 4].map((i) => formatDateInput(addDays(monday, i)));
   const { data: menus, loading, error, set } = useFirestore('foodMenus', { where: [['date', '>=', days[0]], ['date', '<=', days[4]]] });
   const { data: students } = useFirestore('students');
+  const { data: careNotes } = useFirestore('careNotes'); // öğrenci kartını göremeyen mutfak için
   const { form, field, toggle, reset } = useForm(EMPTY);
   const [editing, setEditing] = useState(null); // { date, meal }
 
   const mealOf = (date, meal) => menus.find((m) => m.date === date)?.[meal];
   const weekMeals = menus.flatMap((m) => Object.keys(MEALS).map((k) => m[k]).filter(Boolean));
   const weekAllergens = [...new Set(weekMeals.flatMap((m) => m.allergens))];
-  const allergic = students.filter((s) => s.status === 'active' && s.allergies).sort(byName);
+  const allergic = (canView('students') ? students.filter((s) => s.status === 'active' && s.allergies) : [...careNotes]).sort(byName);
   const weekLabel = `${formatDate(days[0], 'medium')} – ${formatDate(days[4], 'medium')}`;
   const dayName = (date) => new Date(date).toLocaleDateString('tr-TR', { weekday: 'long' });
 
@@ -65,7 +67,7 @@ const FoodMenu = () => {
           <IconButton icon={ChevronLeft} label="Önceki hafta" onClick={() => setWeekOffset(weekOffset - 1)} />
           <div className="text-center">
             <h3 className="font-bold text-gray-800">{weekLabel}</h3>
-            {weekOffset === 0 ? <p className="text-sm text-gray-500">Bu hafta</p> : <button onClick={() => setWeekOffset(0)} className="text-sm text-purple-600">Bu haftaya dön</button>}
+            {weekOffset === 0 ? <p className="text-sm text-gray-500">Bu hafta</p> : <button onClick={() => setWeekOffset(0)} className="text-sm text-primary-600">Bu haftaya dön</button>}
           </div>
           <IconButton icon={ChevronRight} label="Sonraki hafta" onClick={() => setWeekOffset(weekOffset + 1)} />
         </div>
@@ -82,7 +84,7 @@ const FoodMenu = () => {
             </thead>
             <tbody>
               {days.map((d) => (
-                <tr key={d} className={`border-b border-gray-100 align-top ${d === today() ? 'bg-purple-50' : ''}`}>
+                <tr key={d} className={`border-b border-gray-100 align-top ${d === today() ? 'bg-primary-50' : ''}`}>
                   <td className="p-3">
                     <p className="font-semibold text-gray-800">{dayName(d)}</p>
                     <p className="text-sm text-gray-500">{formatDate(d)}</p>
@@ -91,17 +93,17 @@ const FoodMenu = () => {
                     const meal = mealOf(d, key);
                     return (
                       <td key={key} className="p-2">
-                        <button type="button" disabled={!isManager} onClick={() => open(d, key)} aria-label={`${dayName(d)} ${label} ${meal ? 'düzenle' : 'ekle'}`} className="group w-full text-left p-2 rounded-lg enabled:hover:bg-gray-100">
+                        <button type="button" disabled={!editable} onClick={() => open(d, key)} aria-label={`${dayName(d)} ${label} ${meal ? 'düzenle' : 'ekle'}`} className="group w-full text-left p-2 rounded-lg enabled:hover:bg-gray-100">
                           {meal ? (
                             <span className="space-y-2 block">
-                              <span className="block text-sm text-gray-700">{meal.items.join(', ')} {isManager && <Edit2 size={12} className="inline text-gray-400" />}</span>
+                              <span className="block text-sm text-gray-700">{meal.items.join(', ')} {editable && <Edit2 size={12} className="inline text-gray-400" />}</span>
                               <span className="flex flex-wrap gap-1">
                                 {meal.calories > 0 && <Badge tone="orange">{meal.calories} kcal</Badge>}
                                 {meal.allergens.map((a) => <Badge key={a} tone="red">{a}</Badge>)}
                                 {meal.dietaryOptions.map((o) => <Badge key={o} tone="green">{o}</Badge>)}
                               </span>
                             </span>
-                          ) : <span className="flex items-center gap-1 text-sm text-gray-400">{isManager ? <><Plus size={14} /> Ekle</> : '-'}</span>}
+                          ) : <span className="flex items-center gap-1 text-sm text-gray-400">{editable ? <><Plus size={14} /> Ekle</> : '-'}</span>}
                         </button>
                       </td>
                     );

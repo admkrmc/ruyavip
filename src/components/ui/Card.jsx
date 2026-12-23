@@ -3,7 +3,7 @@ import React from 'react';
 export const Card = ({ children, className = '', hover = false, gradient = false }) => {
   const baseStyles = 'bg-white rounded-xl shadow-md p-6 transition-all duration-300';
   const hoverStyles = hover ? 'hover:shadow-xl hover:scale-[1.02]' : '';
-  const gradientStyles = gradient ? 'bg-gradient-to-br from-purple-50 to-pink-50' : '';
+  const gradientStyles = gradient ? 'bg-gradient-to-br from-primary-50 to-primary-100' : '';
 
   return (
     <div className={`${baseStyles} ${hoverStyles} ${gradientStyles} ${className}`}>
@@ -14,7 +14,7 @@ export const Card = ({ children, className = '', hover = false, gradient = false
 
 export const StatCard = ({ title, value, icon: Icon, trend, color = 'purple' }) => {
   const colorClasses = {
-    purple: 'from-purple-500 to-pink-500',
+    purple: 'from-primary-500 to-primary-700',
     blue: 'from-blue-500 to-cyan-500',
     green: 'from-green-500 to-emerald-500',
     orange: 'from-orange-500 to-red-500'
@@ -47,14 +47,14 @@ export const InfoCard = ({ title, description, icon: Icon, action }) => {
   return (
     <Card hover className="cursor-pointer group">
       <div className="flex items-start gap-4">
-        <div className="bg-purple-100 p-3 rounded-lg group-hover:bg-purple-200 transition-colors">
-          <Icon className="text-purple-600" size={24} />
+        <div className="bg-primary-100 p-3 rounded-lg group-hover:bg-primary-200 transition-colors">
+          <Icon className="text-primary-600" size={24} />
         </div>
         <div className="flex-1">
           <h4 className="font-semibold text-gray-800 mb-1">{title}</h4>
           <p className="text-sm text-gray-600">{description}</p>
           {action && (
-            <button className="mt-3 text-sm text-purple-600 hover:text-purple-700 font-medium flex items-center gap-1">
+            <button className="mt-3 text-sm text-primary-600 hover:text-primary-700 font-medium flex items-center gap-1">
               {action.label} →
             </button>
           )}

@@ -221,7 +221,7 @@ const Newsletter = () => {
 
   const getTypeBadge = (type) => {
     const types = {
-      weekly: { bg: 'bg-purple-100', text: 'text-purple-700', label: 'Haftalık' },
+      weekly: { bg: 'bg-primary-100', text: 'text-primary-700', label: 'Haftalık' },
       monthly: { bg: 'bg-pink-100', text: 'text-pink-700', label: 'Aylık' },
       special: { bg: 'bg-orange-100', text: 'text-orange-700', label: 'Özel' }
     };
@@ -254,7 +254,7 @@ const Newsletter = () => {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold text-gray-900 flex items-center gap-3">
-            <Newspaper className="w-8 h-8 text-purple-600" />
+            <Newspaper className="w-8 h-8 text-primary-600" />
             Veli Bülteni
           </h1>
           <p className="text-gray-600 mt-1">Haftalık ve aylık bülten yönetimi</p>
@@ -270,7 +270,7 @@ const Newsletter = () => {
           title="Toplam Bülten"
           value={newsletters.length}
           icon={Newspaper}
-          gradient="from-purple-600 to-pink-600"
+          gradient="from-primary-600 to-primary-800"
           trend={{ value: 12, isPositive: true }}
         />
         <StatCard
@@ -381,7 +381,7 @@ const Newsletter = () => {
                         <div className="text-xs text-gray-500">Açıldı</div>
                       </div>
                       <div className="text-center">
-                        <div className="text-2xl font-bold text-purple-600">{newsletter.stats.clicked}</div>
+                        <div className="text-2xl font-bold text-primary-600">{newsletter.stats.clicked}</div>
                         <div className="text-xs text-gray-500">Tıklandı</div>
                       </div>
                       <div className="text-center">
@@ -631,7 +631,7 @@ const NewsletterModal = ({ newsletter, templates, typeOptions, classOptions, onC
                 onClick={() => handleAudienceChange(className)}
                 className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                   formData.targetAudience.includes(className)
-                    ? 'bg-gradient-to-r from-purple-600 to-pink-600 text-white shadow-lg'
+                    ? 'bg-gradient-to-r from-primary-600 to-primary-800 text-white shadow-lg'
                     : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                 }`}
               >
@@ -744,7 +744,7 @@ const PreviewModal = ({ newsletter, onClose }) => {
     <Modal title="Bülten Önizleme" onClose={onClose} size="xl">
       <div className="space-y-4">
         {/* Header */}
-        <div className="bg-gradient-to-r from-purple-600 to-pink-600 text-white p-6 rounded-lg">
+        <div className="bg-gradient-to-r from-primary-600 to-primary-800 text-white p-6 rounded-lg">
           <div className="flex items-center gap-2 mb-2">
             <Newspaper className="w-6 h-6" />
             <span className="text-sm font-semibold">Rüya VİP Anaokulu</span>

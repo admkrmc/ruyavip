@@ -169,13 +169,13 @@ const MessagingSystem = () => {
                   key={conv.id}
                   onClick={() => setSelectedConversation(conv)}
                   className={`w-full p-4 flex items-start gap-3 hover:bg-gray-50 transition-colors border-b border-gray-100 ${
-                    selectedConversation?.id === conv.id ? 'bg-purple-50 border-l-4 border-l-purple-600' : ''
+                    selectedConversation?.id === conv.id ? 'bg-primary-50 border-l-4 border-l-primary-600' : ''
                   }`}
                 >
                   {/* Avatar */}
                   <div className="relative">
                     <div className={`w-12 h-12 rounded-full flex items-center justify-center text-white font-semibold ${
-                      conv.type === 'group' ? 'bg-gradient-to-r from-blue-500 to-cyan-500' : 'bg-gradient-to-r from-purple-500 to-pink-500'
+                      conv.type === 'group' ? 'bg-gradient-to-r from-blue-500 to-cyan-500' : 'bg-gradient-to-r from-primary-500 to-primary-700'
                     }`}>
                       {conv.avatar}
                     </div>
@@ -193,7 +193,7 @@ const MessagingSystem = () => {
                     <div className="flex items-center justify-between">
                       <p className="text-sm text-gray-600 truncate">{conv.lastMessage}</p>
                       {conv.unread > 0 && (
-                        <span className="ml-2 px-2 py-0.5 bg-purple-600 text-white rounded-full text-xs font-semibold flex-shrink-0">
+                        <span className="ml-2 px-2 py-0.5 bg-primary-600 text-white rounded-full text-xs font-semibold flex-shrink-0">
                           {conv.unread}
                         </span>
                       )}
@@ -221,7 +221,7 @@ const MessagingSystem = () => {
                     <div className={`w-10 h-10 rounded-full flex items-center justify-center text-white font-semibold ${
                       selectedConversation.type === 'group'
                         ? 'bg-gradient-to-r from-blue-500 to-cyan-500'
-                        : 'bg-gradient-to-r from-purple-500 to-pink-500'
+                        : 'bg-gradient-to-r from-primary-500 to-primary-700'
                     }`}>
                       {selectedConversation.avatar}
                     </div>
@@ -263,7 +263,7 @@ const MessagingSystem = () => {
                         )}
                         <div className={`px-4 py-2 rounded-2xl ${
                           message.sender === 'me'
-                            ? 'bg-gradient-to-r from-purple-600 to-pink-600 text-white'
+                            ? 'bg-gradient-to-r from-primary-600 to-primary-800 text-white'
                             : 'bg-white text-gray-800 border border-gray-200'
                         }`}>
                           <p className="text-sm">{message.text}</p>
@@ -294,7 +294,7 @@ const MessagingSystem = () => {
                         onChange={(e) => setMessageInput(e.target.value)}
                         onKeyPress={handleKeyPress}
                         placeholder="Mesajınızı yazın..."
-                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent resize-none"
+                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent resize-none"
                         rows="1"
                         style={{ minHeight: '40px', maxHeight: '120px' }}
                       />
@@ -302,7 +302,7 @@ const MessagingSystem = () => {
                     <button
                       onClick={handleSendMessage}
                       disabled={!messageInput.trim()}
-                      className="p-3 bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-lg hover:shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="p-3 bg-gradient-to-r from-primary-600 to-primary-800 text-white rounded-lg hover:shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                       title="Gönder"
                     >
                       <Send size={20} />
@@ -347,7 +347,7 @@ const MessagingSystem = () => {
                   key={idx}
                   className="w-full p-3 flex items-center gap-3 hover:bg-gray-50 rounded-lg transition-colors border border-gray-200"
                 >
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 flex items-center justify-center text-white font-semibold">
+                  <div className="w-10 h-10 rounded-full bg-gradient-to-r from-primary-500 to-primary-700 flex items-center justify-center text-white font-semibold">
                     {name.split(' ').map(n => n[0]).join('')}
                   </div>
                   <span className="font-medium text-gray-800">{name}</span>

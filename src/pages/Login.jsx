@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { LogIn, AlertCircle } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import { Input } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
 import { errorMessage } from '../utils/errors';
-import { APP_NAME } from '../brand';
+import { APP_NAME, APP_SLOGAN } from '../brand';
+import logo from '../assets/logo.svg';
+import cover from '../assets/cover.svg';
 import { TRIAL_DAYS } from '../utils/billing';
 
 /** Giriş ve kayıt formu. invite verilirse e-posta davetteki adrese sabitlenir. */
@@ -64,7 +66,7 @@ export const AuthForm = ({ isNew, invite }) => {
       </form>
 
       {!isNew && (
-        <button type="button" onClick={handleReset} disabled={loading} className="mt-6 w-full text-center text-sm text-purple-600 hover:text-purple-700">
+        <button type="button" onClick={handleReset} disabled={loading} className="mt-6 w-full text-center text-sm text-primary-600 hover:text-primary-700">
           Şifremi unuttum
         </button>
       )}
@@ -73,19 +75,26 @@ export const AuthForm = ({ isNew, invite }) => {
 };
 
 export const AuthLayout = ({ subtitle, children }) => (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-purple-600 via-pink-500 to-orange-400">
-      <div className="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-md">
+  <div className="min-h-screen lg:grid lg:grid-cols-2 bg-primary-50">
+    <div className="hidden lg:block relative overflow-hidden bg-primary-900">
+      <img src={cover} alt="" className="absolute inset-0 w-full h-full object-cover" />
+      <div className="relative p-12 text-white">
+        <p className="text-5xl font-bold">{APP_NAME}</p>
+        <p className="mt-3 text-xl text-primary-100">{APP_SLOGAN}</p>
+      </div>
+    </div>
+    <div className="min-h-screen flex items-center justify-center p-4">
+      <div className="bg-white rounded-2xl shadow-xl p-8 w-full max-w-md">
         <div className="text-center mb-8">
-          <div className="inline-block bg-gradient-to-r from-purple-600 to-pink-600 p-3 rounded-full mb-4">
-            <LogIn className="w-8 h-8 text-white" />
-          </div>
-          <h1 className="text-3xl font-bold bg-gradient-to-r from-purple-600 to-pink-600 bg-clip-text text-transparent">{APP_NAME}</h1>
+          <img src={logo} alt="" className="w-28 h-28 mx-auto mb-4" />
+          <h1 className="text-3xl font-bold text-primary-800">{APP_NAME}</h1>
           <p className="text-gray-600 mt-2">{subtitle}</p>
         </div>
 
         {children}
       </div>
     </div>
+  </div>
 );
 
 const Login = ({ isNew }) => {
@@ -96,7 +105,7 @@ const Login = ({ isNew }) => {
       <AuthForm isNew={isNew} />
       <p className="mt-6 pt-6 border-t border-gray-200 text-center text-sm text-gray-600">
         {isNew ? 'Hesabınız var mı? ' : 'Kurumunuz henüz kayıtlı değil mi? '}
-        <Link to={isNew ? '/login' : '/kayit'} className="font-semibold text-purple-600">{isNew ? 'Giriş yapın' : 'Ücretsiz deneyin'}</Link>
+        <Link to={isNew ? '/login' : '/kayit'} className="font-semibold text-primary-600">{isNew ? 'Giriş yapın' : 'Ücretsiz deneyin'}</Link>
       </p>
     </AuthLayout>
   );

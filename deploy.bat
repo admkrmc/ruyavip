@@ -26,6 +26,6 @@ echo.
 echo ========================================
 echo Deploy successful!
 echo Your site is live at:
-echo https://ruyavip-free.web.app
+echo https://kindsill.web.app
 echo ========================================
 pause

@@ -40,8 +40,8 @@ const Join = () => {
   if (invite === null) {
     return (
       <AuthLayout subtitle="Davet geçerli değil">
-        <p className="text-gray-700 mb-6">Bu davet kullanılmış, iptal edilmiş veya süresi dolmuş. Müdürünüzden yeni bir bağlantı isteyin.</p>
-        <Link to="/dashboard" className="font-semibold text-purple-600">Giriş sayfasına git</Link>
+        <p className="text-gray-700 mb-6">Bu davet kullanılmış, iptal edilmiş veya süresi dolmuş. Kurucunuzdan yeni bir bağlantı isteyin.</p>
+        <Link to="/dashboard" className="font-semibold text-primary-600">Giriş sayfasına git</Link>
       </AuthLayout>
     );
   }
@@ -49,7 +49,7 @@ const Join = () => {
 
   const intro = (
     <p className="mb-6 text-gray-700">
-      <strong>{invite.institutionName}</strong> sizi <strong>{ROLES[invite.role].toLocaleLowerCase('tr')}</strong> olarak davet etti
+      <strong>{invite.institutionName}</strong> sizi <strong>{(invite.job && invite.job !== 'Diğer' ? invite.job : ROLES[invite.role]).toLocaleLowerCase('tr')}</strong> olarak davet etti
       {invite.classes.length > 0 && ` (${invite.classes.join(', ')})`}.
     </p>
   );
@@ -59,7 +59,7 @@ const Join = () => {
       <AuthLayout subtitle="Kuruma katılın">
         {intro}
         <AuthForm key={isNew} isNew={isNew} invite={invite} />
-        <button type="button" onClick={() => setIsNew(!isNew)} className="mt-6 w-full text-center text-sm font-semibold text-purple-600">
+        <button type="button" onClick={() => setIsNew(!isNew)} className="mt-6 w-full text-center text-sm font-semibold text-primary-600">
           {isNew ? 'Bu e-posta ile hesabım var, giriş yapayım' : 'Hesabım yok, oluşturayım'}
         </button>
       </AuthLayout>

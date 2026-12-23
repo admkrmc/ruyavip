@@ -24,7 +24,8 @@ const bulkSchema = { amount: validationSchemas.payment.amount, period: validatio
 const paidSchema = { paidDate: [validators.required('Ödeme tarihi zorunludur')], method: [validators.required('Ödeme yöntemi seçin')] };
 
 const PaymentManagement = () => {
-  const { currentInstitution } = useAuth();
+  const { currentInstitution, canEdit } = useAuth();
+  const editable = canEdit('payments');
   const [year, setYear] = useState(today().slice(0, 4));
   const { data: payments, loading, error, add, update, remove, batch, newId, getAll } =
     useFirestore('payments', { where: [['period', '>=', `${year}-01`], ['period', '<=', `${year}-12`]] });
@@ -97,9 +98,11 @@ const PaymentManagement = () => {
   return (
     <div className="space-y-6 animate-fadeIn">
       <PageHeader title="Ödeme Takibi" description="Aidat ve diğer ödemeler">
+        {editable && <>
         <Button variant="outline" icon={Download} onClick={exportList} disabled={!rows.length}>Excel İndir</Button>
         <Button variant="outline" icon={CalendarPlus} disabled={!activeStudents.length} onClick={() => { bulk.reset(emptyPayment()); setBulkOpen(true); }}>Toplu Aidat</Button>
         <Button icon={Plus} onClick={() => open()}>Yeni Ödeme</Button>
+        </>}
       </PageHeader>
 
       <StatTiles items={[
@@ -134,7 +137,7 @@ const PaymentManagement = () => {
                 {p.paid && <p className="text-xs text-gray-500 mt-1 whitespace-nowrap">{formatDate(p.paidDate)} • {p.method}</p>}
               </td>
               <td className="py-3 px-4">
-                <div className="flex justify-end">
+                {editable && <div className="flex justify-end">
                   {p.paid ? (
                     <IconButton icon={Undo2} label="Ödemeyi geri al" onClick={() => confirm({
                       type: 'warning', title: 'Ödemeyi Geri Al', confirmText: 'Geri Al',
@@ -147,11 +150,11 @@ const PaymentManagement = () => {
                       <IconButton icon={Send} label="WhatsApp ile hatırlat" className="text-blue-600 hover:bg-blue-50" onClick={() => remind(p)} />
                     </>
                   )}
-                  <IconButton icon={Edit2} label="Düzenle" className="text-purple-600 hover:bg-purple-50" onClick={() => open(p)} />
+                  <IconButton icon={Edit2} label="Düzenle" className="text-primary-600 hover:bg-primary-50" onClick={() => open(p)} />
                   <IconButton icon={Trash2} label="Sil" className="text-red-600 hover:bg-red-50" onClick={() => confirm({
                     title: 'Ödeme Kaydını Sil', message: `${p.studentName} – ${periodLabel(p.period)} kaydı kalıcı olarak silinecek.`, action: () => remove(p.id)
                   })} />
-                </div>
+                </div>}
               </td>
             </tr>
           ))}

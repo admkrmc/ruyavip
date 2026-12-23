@@ -11,7 +11,7 @@ import { PageHeader } from './ui/Page';
 import { ClassListEditor } from './InstitutionForm';
 
 const Settings = () => {
-  const { currentInstitution, updateInstitution, createInstitution, role } = useAuth();
+  const { currentInstitution, updateInstitution, createInstitution, isOwner, canView, allClasses } = useAuth();
   const { data: students, loading } = useFirestore('students');
   const { notify, run, dialog } = useDialog();
   const [name, setName] = useState(currentInstitution.name);
@@ -25,6 +25,7 @@ const Settings = () => {
   });
 
   const canRemove = (className) => {
+    if (!canView('students') || !allClasses) return 'Sınıf silmek için tüm öğrencileri görme yetkisi gerekir.';
     if (loading) return 'Öğrenciler yükleniyor, biraz sonra tekrar deneyin.';
     const count = students.filter((s) => s.className === className).length;
     return count > 0 && `${className} sınıfında ${count} öğrenci var. Önce öğrencileri başka sınıfa alın.`;
@@ -33,7 +34,7 @@ const Settings = () => {
   return (
     <div className="space-y-6 animate-fadeIn">
       <PageHeader title="Kurum Ayarları" description="Kurum adı ve sınıflar">
-        {role === 'owner' && <Button variant="outline" icon={Plus} onClick={() => { setNewName(''); setNewError(''); setNewOpen(true); }}>Yeni Kurum</Button>}
+        {isOwner && <Button variant="outline" icon={Plus} onClick={() => { setNewName(''); setNewError(''); setNewOpen(true); }}>Yeni Kurum</Button>}
       </PageHeader>
 
       <Card>

@@ -22,7 +22,8 @@ const EMPTY = {
 const STATUS = [{ value: 'active', label: 'Aktif' }, { value: 'passive', label: 'Pasif' }];
 
 const StudentManagement = () => {
-  const { currentInstitution, billing } = useAuth();
+  const { currentInstitution, billing, myClasses, canEdit } = useAuth();
+  const editable = canEdit('students');
   const { data: students, loading, error, newId, batch } = useFirestore('students');
   const { data: parents, loading: parentsLoading } = useFirestore('parents');
   const { form, field, reset, validate } = useForm(EMPTY, validationSchemas.student);
@@ -34,7 +35,7 @@ const StudentManagement = () => {
   const [editing, setEditing] = useState(null); // null: kapalı, {}: yeni kayıt
   const [viewing, setViewing] = useState(null);
 
-  const classes = toOptions(currentInstitution.classes);
+  const classes = toOptions(myClasses);
   const filtered = students
     .filter((s) => matches(search, s.name, s.parent, s.phone)
       && (!classFilter || s.className === classFilter)
@@ -61,18 +62,23 @@ const StudentManagement = () => {
     throw Object.assign(new Error('seats'), { userMessage: `${full} ${next} Ayrılan bir öğrenciyi pasif yaparak da yer açabilirsiniz.` });
   };
 
+  // Alerjinin mutfağın da görebildiği kopyası öğrenciyle birlikte yazılır.
+  const careOp = (id) => (form.status === 'active' && form.allergies.trim()
+    ? { type: 'set', collection: 'careNotes', id, data: { name: form.name, className: form.className, allergies: form.allergies.trim() } }
+    : { type: 'delete', collection: 'careNotes', id });
+
   const save = async () => {
     if (!validate()) return false;
     const id = editing.id || newId();
     const isActive = form.status === 'active';
     if (isActive && !billing.activeIds.includes(id)) checkSeat();
     const seat = seatOp(id, isActive);
-    if (editing.id) return batch([{ type: 'update', id, data: form }, seat]);
+    if (editing.id) return batch([{ type: 'update', id, data: form }, seat, careOp(id)]);
 
     // Yeni öğrenci: velisi telefonla eşleşiyorsa bağla, yoksa veli kaydını da oluştur.
     const parent = parents.find((p) => normalizePhone(p.phone) === normalizePhone(form.phone));
     await batch([
-      { type: 'set', id, data: form }, seat,
+      { type: 'set', id, data: form }, seat, careOp(id),
       parent
         ? { type: 'update', collection: 'parents', id: parent.id, data: { studentIds: [...parent.studentIds, id] } }
         : {
@@ -86,7 +92,7 @@ const StudentManagement = () => {
     title: 'Öğrenciyi Sil',
     message: `${student.name} kalıcı olarak silinecek. Okuldan ayrılan öğrenciler için silmek yerine durumu "Pasif" yapmanız önerilir.`,
     action: () => batch([
-      { type: 'delete', id: student.id }, seatOp(student.id, false),
+      { type: 'delete', id: student.id }, seatOp(student.id, false), { type: 'delete', collection: 'careNotes', id: student.id },
       ...parents.filter((p) => p.studentIds.includes(student.id)).map((p) => ({
         type: 'update', collection: 'parents', id: p.id, data: { studentIds: p.studentIds.filter((x) => x !== student.id) }
       }))
@@ -102,8 +108,10 @@ const StudentManagement = () => {
   return (
     <div className="space-y-6 animate-fadeIn">
       <PageHeader title="Öğrenciler" description="Öğrenci kayıtlarını görüntüleyin ve yönetin">
+        {editable && <>
         <Button variant="outline" icon={Download} onClick={exportList} disabled={!filtered.length}>Excel İndir</Button>
         <Button icon={Plus} onClick={() => open()} disabled={loading || parentsLoading}>Yeni Öğrenci</Button>
+        </>}
       </PageHeader>
 
       <StatTiles items={[
@@ -140,8 +148,8 @@ const StudentManagement = () => {
               <td className="py-3 px-4">
                 <div className="flex justify-end">
                   <IconButton icon={Eye} label="Görüntüle" onClick={() => setViewing(s)} className="text-blue-600 hover:bg-blue-50" />
-                  <IconButton icon={Edit2} label="Düzenle" onClick={() => open(s)} className="text-purple-600 hover:bg-purple-50" />
-                  <IconButton icon={Trash2} label="Sil" onClick={() => askDelete(s)} className="text-red-600 hover:bg-red-50" />
+                  {editable && <><IconButton icon={Edit2} label="Düzenle" onClick={() => open(s)} className="text-primary-600 hover:bg-primary-50" />
+                  <IconButton icon={Trash2} label="Sil" onClick={() => askDelete(s)} className="text-red-600 hover:bg-red-50" /></>}
                 </div>
               </td>
             </tr>

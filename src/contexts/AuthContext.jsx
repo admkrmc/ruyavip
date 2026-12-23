@@ -5,6 +5,7 @@ import {
 import { auth } from '../firebase/config';
 import * as service from '../services/firestore';
 import { byName } from '../utils/helpers';
+import { allows, canManage, managedJobs, memberAccess } from '../utils/permissions';
 import { errorMessage } from '../utils/errors';
 import { billingStatus, TRIAL_DAYS, TRIAL_SEATS } from '../utils/billing';
 
@@ -46,9 +47,14 @@ export const AuthProvider = ({ children }) => {
       setLoading(true);
       // Profil yalnızca isim göstermek için; yoksa e-posta kullanılır.
       service.getById('users', user.uid).then(setUserProfile).catch(() => {});
-      stopInstitutions = service.subscribe(
+      stopInstitutions = service.subscribeWithPending(
         'institutions',
-        (list) => { setInstitutions(list.sort(byName)); setError(null); setLoading(false); },
+        (list, pending) => {
+          // Yeni kurum sunucuya yazılmadan açılmaz: alt kayıtların okunması reddedilir ve Firestore dinleyicileri çöker.
+          setInstitutions((prev) => list.filter((i) => !pending.includes(i.id) || prev.some((p) => p.id === i.id)).sort(byName));
+          setError(null);
+          setLoading(false);
+        },
         (err) => { setError(errorMessage(err)); setLoading(false); },
         { where: [['memberIds', 'array-contains', user.uid]] }
       );
@@ -104,6 +110,8 @@ export const AuthProvider = ({ children }) => {
   const joinInstitution = async (id, code, invite) => {
     const { uid, displayName } = auth.currentUser;
     const member = { role: invite.role, classes: invite.classes, name: displayName || invite.name, email: invite.email, invite: code };
+    // Yetki alanları davettekiyle birebir aynı olmalı (kurallar denetler)
+    for (const key of ['job', 'allClasses', 'perms', 'manages']) if (key in invite) member[key] = invite[key];
     await service.commitBatch([
       { type: 'update', path: 'institutions', id, data: { [`members.${uid}`]: member, memberIds: service.listAdd(uid), lastChange: uid } },
       { type: 'delete', path: `institutions/${id}/invites`, id: code }
@@ -117,12 +125,22 @@ export const AuthProvider = ({ children }) => {
     : { [`members.${uid}`]: service.removeField(), memberIds: service.listRemove(uid), lastChange: uid });
 
   const me = currentInstitution?.members[currentUser?.uid];
+  const access = memberAccess(me);
   const billingReady = billing?.id === institutionId;
 
   const value = {
     role: me?.role,
-    isManager: me?.role === 'owner' || me?.role === 'manager',
-    myClasses: me?.classes || [],
+    isOwner: me?.role === 'owner',
+    /** Yetkisini ayarlayabildiği görevler: kurucuda hepsi, devredilen kişide seçilenler */
+    managedJobs: managedJobs(me),
+    /** Devredilen kişinin o görev için üst sınırı; kurucuda sınır yoktur */
+    grantLimit: (job) => (me?.role === 'owner' ? null : me?.manages?.[job]),
+    canManageMember: (uid) => uid !== currentUser?.uid && canManage(me, currentInstitution?.members[uid]),
+    allClasses: access.allClasses,
+    /** Kişinin çalışabildiği sınıflar */
+    myClasses: access.allClasses ? currentInstitution?.classes || [] : me?.classes || [],
+    canView: (module) => allows(access, module),
+    canEdit: (module) => allows(access, module, 'edit'),
     // Başka kurumun verisi geçiş anında görünmesin
     billing: billing && billingReady ? { ...billing, ...billingStatus(billing) } : null,
     joinInstitution,

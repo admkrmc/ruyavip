@@ -39,9 +39,9 @@ export const ClassListEditor = ({ classes, onChange, canRemove }) => {
       {error && <p role="alert" className="mt-1 text-sm text-red-600">{error}</p>}
       <div className="flex flex-wrap gap-2 mt-3">
         {classes.map((c) => (
-          <span key={c} className="inline-flex items-center gap-1 pl-3 pr-1 py-1 bg-purple-100 text-purple-700 rounded-full text-sm font-medium">
+          <span key={c} className="inline-flex items-center gap-1 pl-3 pr-1 py-1 bg-primary-100 text-primary-700 rounded-full text-sm font-medium">
             {c}
-            <button type="button" aria-label={`${c} sınıfını sil`} onClick={() => remove(c)} className="p-1 rounded-full hover:bg-purple-200"><X size={14} /></button>
+            <button type="button" aria-label={`${c} sınıfını sil`} onClick={() => remove(c)} className="p-1 rounded-full hover:bg-primary-200"><X size={14} /></button>
           </span>
         ))}
       </div>

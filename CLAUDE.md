@@ -1,10 +1,13 @@
-# Bridgy VIP (eski adı Rüya VİP) – Güncel Durum (22 Aralık 2026)
+# Kindsill (eski adları Rüya VİP, Bridgy VIP) – Güncel Durum (23 Aralık 2026)
 
 > Bu bölüm geçerlidir. Aşağıdaki "Eski Notlar" Aralık 2025'ten kalmadır; oradaki "%100 tamamlandı"
 > ifadesi yalnızca ekran tasarımları içindi, modüllerin çoğu sahte veriyle çalışıyordu.
 
 ## Kapsam (ilk sürüm)
-- Roller: **owner** (kurucu), **manager** (müdür), **teacher** (çalışan; yalnızca kendi sınıflarında yoklama ve rapor). Bir kişi birden fazla kurumda olabilir. Veli girişi yok.
+- Yetki: kurucu (**owner**) her şeyi yapar ve yetkiyi o verir ya da görev görev devreder (`members[uid].manages`: görev → üst sınır; devredilen kişi otomatik yetkilerin üstüne çıkamaz). Diğer herkesin `members[uid]` kaydında `job`, `allClasses`, `classes` ve bölüm bölüm `perms` (`none`/`view`/`edit`) vardır. Görev varsayılanları, bağlı yetkiler ve uyarılar `src/utils/permissions.js` içinde; asıl denetim `firestore.rules` içinde (bölüm adları iki yerde aynı olmalı). `perms` yoksa eski varsayılan geçerlidir. Bir kişi birden fazla kurumda olabilir. Veli girişi yok.
+- Öncelik butik, sade anaokulları: varsayılan ekran sade olsun, kapsamlı seçenek hep erişilebilir kalsın.
+- Temizlik: `cleaningAreas` (`className` boşsa ortak alan, `people` görevliler) ve değiştirilemeyen `cleaningLogs`. Bildirimi kimin alacağı `src/utils/cleaning.js` `receivers` içinde (ortak alan: kurucu+müdür, sınıf: öğretmeni). Bildirim yalnızca uygulama içindedir; telefona anlık bildirim yok.
+- `careNotes`: öğrenci alerjisinin kopyası; öğrenci kartını (telefon, adres) görmeyen mutfak buradan okur.
 - Kayıt (`/kayit`) açıktır; her yeni kurum 14 gün, 50 öğrencilik deneme alır. Bir kişinin art arda deneme kurumu açması henüz engellenmiyor.
 - Kişiler davet bağlantısıyla katılır (`/davet/{kurum}/{kod}`, 7 gün, tek kullanım). E-posta gönderilmez.
 - **Kartla ödeme yok.** Aboneliğim sayfası yalnızca durum ve fiyat gösterir. Paket şimdilik Firebase konsolunda `billing/{kurumId}` belgesinden (`plan: yearly`, `seats`, `validUntil`) açılır.
@@ -27,9 +30,10 @@
 ## Komutlar
 - `npm run dev` gerçek Firebase'e bağlanır.
 - `npm run emulators` + `npm run dev:test`: canlı veriye dokunmadan yerel deneme (Java 11+ gerekir).
-- `node --test tests/billing.test.js`: fiyat ve süre hesabı testleri.
+- `node --test tests/billing.test.js tests/permissions.test.js tests/cleaning.test.js`: fiyat, süre, yetki ve bildirim mantığı testleri.
 - `npm run test:rules`: güvenlik kuralı testleri. Kuralları değiştirince mutlaka çalıştırın.
-- **Yayın:** https://ruyavip-free.web.app. `npm run build` sonra `firebase deploy --only hosting,firestore:rules --project ruyavip-free --account <proje sahibi>`. Veritabanı europe-west3 konumundadır.
+- Sayfalar `utils/lazyPage` ile yüklenir: bağlantı kopunca tekrar dener. Yeni sayfada düz `React.lazy` kullanmayın.
+- **Yayın:** https://kindsill.web.app (`firebase.json` içindeki `site: kindsill`). Eski https://ruyavip-free.web.app aynı veritabanını kullanır ama yeni yayınları almaz. `npm run build` sonra `firebase deploy --only hosting,firestore:rules --project ruyavip-free --account <proje sahibi>`. Veritabanı europe-west3 konumundadır.
 - Netlify (nimble-truffle-0d4150) `main` push'unda derlenir ama `VITE_FIREBASE_*` değişkenleri tanımlı olmadığı için boş açılır. tadpop.site alan adı artık bizde değil.
 - `firebase deploy --dry-run` veritabanı yoksa gerçekten oluşturur; deneme amaçlı kullanmayın.
 

@@ -60,7 +60,7 @@ const Messages = () => {
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Ara..."
-                className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
               />
             </div>
           </div>
@@ -71,11 +71,11 @@ const Messages = () => {
                 key={conv.id}
                 onClick={() => setSelectedChat(conv)}
                 className={`w-full p-4 border-b border-gray-100 hover:bg-gray-50 transition-colors text-left ${
-                  selectedChat?.id === conv.id ? 'bg-purple-50' : ''
+                  selectedChat?.id === conv.id ? 'bg-primary-50' : ''
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-full bg-gradient-to-r from-purple-600 to-pink-600 flex items-center justify-center text-white font-semibold flex-shrink-0">
+                  <div className="w-12 h-12 rounded-full bg-gradient-to-r from-primary-600 to-primary-800 flex items-center justify-center text-white font-semibold flex-shrink-0">
                     {conv.avatar}
                   </div>
                   <div className="flex-1 min-w-0">
@@ -86,7 +86,7 @@ const Messages = () => {
                     <p className="text-sm text-gray-600 truncate">{conv.lastMessage}</p>
                   </div>
                   {conv.unread > 0 && (
-                    <div className="w-6 h-6 rounded-full bg-purple-600 text-white text-xs flex items-center justify-center font-semibold flex-shrink-0">
+                    <div className="w-6 h-6 rounded-full bg-primary-600 text-white text-xs flex items-center justify-center font-semibold flex-shrink-0">
                       {conv.unread}
                     </div>
                   )}
@@ -102,7 +102,7 @@ const Messages = () => {
             <>
               <div className="p-4 border-b border-gray-200">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full bg-gradient-to-r from-purple-600 to-pink-600 flex items-center justify-center text-white font-semibold">
+                  <div className="w-10 h-10 rounded-full bg-gradient-to-r from-primary-600 to-primary-800 flex items-center justify-center text-white font-semibold">
                     {selectedChat.avatar}
                   </div>
                   <h3 className="font-semibold text-gray-800">{selectedChat.name}</h3>
@@ -119,9 +119,9 @@ const Messages = () => {
                   </div>
 
                   <div className="flex justify-end">
-                    <div className="bg-gradient-to-r from-purple-600 to-pink-600 text-white rounded-lg p-3 max-w-xs shadow-sm">
+                    <div className="bg-gradient-to-r from-primary-600 to-primary-800 text-white rounded-lg p-3 max-w-xs shadow-sm">
                       <p>Tamam, geçmiş olsun</p>
-                      <span className="text-xs text-purple-100 mt-1 block">10:32</span>
+                      <span className="text-xs text-primary-100 mt-1 block">10:32</span>
                     </div>
                   </div>
                 </div>
@@ -134,7 +134,7 @@ const Messages = () => {
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
                     placeholder="Mesajınızı yazın..."
-                    className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
                   />
                   <button type="submit" className="btn-primary flex items-center gap-2">
                     <Send className="w-5 h-5" />

@@ -152,7 +152,7 @@ class ErrorBoundary extends React.Component {
                   Sorun devam ederse lütfen{' '}
                   <a
                     href="mailto:support@ruyavip.com"
-                    className="text-purple-600 hover:text-purple-700 font-medium"
+                    className="text-primary-600 hover:text-primary-700 font-medium"
                   >
                     destek ekibimizle
                   </a>{' '}

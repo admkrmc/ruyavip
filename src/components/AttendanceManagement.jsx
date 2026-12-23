@@ -23,13 +23,14 @@ const NoteInput = ({ initial, onSave, label }) => {
       aria-label={label} value={value} placeholder="Not" maxLength={200}
       onChange={(e) => setValue(e.target.value)}
       onBlur={() => value !== initial && onSave(value)}
-      className="w-32 px-2 py-1 text-sm border border-gray-200 rounded focus:border-purple-500 outline-none"
+      className="w-32 px-2 py-1 text-sm border border-gray-200 rounded focus:border-primary-500 outline-none"
     />
   );
 };
 
 const AttendanceManagement = () => {
-  const { currentInstitution, isManager } = useAuth();
+  const { myClasses, allClasses, canEdit } = useAuth();
+  const editable = canEdit('attendance');
   const [date, setDate] = useState(today);
   const { data: students, loading: studentsLoading, error: studentsError } = useFirestore('students');
   const { data: records, loading, error, set, update, remove, batch, getAll } = useFirestore('attendance', { where: [['date', '==', date]] });
@@ -86,8 +87,8 @@ const AttendanceManagement = () => {
   return (
     <div className="space-y-6 animate-fadeIn">
       <PageHeader title="Yoklama" description={formatDate(date, 'full')}>
-        {isManager && <Button variant="outline" icon={Download} onClick={exportMonth}>Aylık Rapor</Button>}
-        <Button icon={CheckCircle} onClick={markAll} disabled={loading || !unmarked.length}>Kalanlar Mevcut</Button>
+        {editable && allClasses && <Button variant="outline" icon={Download} onClick={exportMonth}>Aylık Rapor</Button>}
+        {editable && <Button icon={CheckCircle} onClick={markAll} disabled={loading || !unmarked.length}>Kalanlar Mevcut</Button>}
       </PageHeader>
 
       <StatTiles items={[
@@ -104,7 +105,7 @@ const AttendanceManagement = () => {
             <Input aria-label="Tarih" type="date" max={today()} value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
             {!isToday && <IconButton icon={ChevronRight} label="Sonraki gün" onClick={() => shift(1)} />}
           </div>
-          <Select placeholder="Tüm sınıflar" value={classFilter} onChange={(e) => setClassFilter(e.target.value)} options={toOptions(currentInstitution.classes)} />
+          <Select placeholder="Tüm sınıflar" value={classFilter} onChange={(e) => setClassFilter(e.target.value)} options={toOptions(myClasses)} />
           <Input aria-label="Ara" placeholder="Öğrenci veya veli ara..." value={search} onChange={(e) => setSearch(e.target.value)} icon={Search} />
         </div>
       </Card>
@@ -120,7 +121,7 @@ const AttendanceManagement = () => {
                 <td className="py-3 px-4">
                   <div className="flex gap-1" role="group" aria-label={`${s.name} yoklama`}>
                     {Object.entries(STATUS).map(([key, [label, , activeClass]]) => (
-                      <button key={key} type="button" aria-pressed={r?.status === key} onClick={() => mark(s, key)}
+                      <button key={key} type="button" disabled={!editable} aria-pressed={r?.status === key} onClick={() => mark(s, key)}
                         className={`px-3 py-1.5 border rounded-lg text-sm font-medium ${r?.status === key ? activeClass : 'border-gray-300 text-gray-600 hover:bg-gray-100'}`}>
                         {label}
                       </button>
@@ -129,13 +130,13 @@ const AttendanceManagement = () => {
                 </td>
                 <td className="py-3 px-4 text-gray-600">{r?.checkInTime || '-'}</td>
                 <td className="py-3 px-4 text-gray-600">{r?.checkOutTime || '-'}</td>
-                <td className="py-3 px-4">{r && <NoteInput key={r.id + r.notes} label={`${s.name} notu`} initial={r.notes} onSave={(notes) => run(() => update(r.id, { notes }))} />}</td>
+                <td className="py-3 px-4">{r && !editable ? r.notes : r && <NoteInput key={r.id + r.notes} label={`${s.name} notu`} initial={r.notes} onSave={(notes) => run(() => update(r.id, { notes }))} />}</td>
                 <td className="py-3 px-4">
                   <div className="flex justify-end">
-                    {r && isToday && r.status !== 'absent' && !r.checkOutTime && (
+                    {editable && r && isToday && r.status !== 'absent' && !r.checkOutTime && (
                       <IconButton icon={LogOut} label="Çıkış yaptı" className="text-blue-600 hover:bg-blue-50" onClick={() => run(() => update(r.id, { checkOutTime: nowTime() }))} />
                     )}
-                    {r ? <IconButton icon={Undo2} label="Yoklamayı geri al" onClick={() => run(() => remove(r.id))} /> : <Badge>Girilmedi</Badge>}
+                    {r ? editable && <IconButton icon={Undo2} label="Yoklamayı geri al" onClick={() => run(() => remove(r.id))} /> : <Badge>Girilmedi</Badge>}
                   </div>
                 </td>
               </tr>

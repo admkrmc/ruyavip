@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { increment } from 'firebase/firestore';
-import { Users, Plus, Search, Phone, Mail, Clock, CalendarPlus, Edit2, Trash2, UserCheck, UserX, Check, X } from 'lucide-react';
+import { Users, Plus, Search, Phone, Mail, Clock, CalendarPlus, Edit2, Trash2, KeyRound, UserCheck, UserX, Check, X } from 'lucide-react';
+import AccessModal from './AccessModal';
 import { Card } from './ui/Card';
 import { Button } from './ui/Button';
 import { Input, Select } from './ui/Input';
@@ -13,6 +14,7 @@ import { useDialog } from '../hooks/useDialog';
 import { validationSchemas } from '../utils/validation';
 import { formatDate } from '../utils/dateHelpers';
 import { byName, matches, today, toOptions } from '../utils/helpers';
+import { JOB_NAMES, jobRole, limitedAccess } from '../utils/permissions';
 
 const EMPTY = {
   name: '', role: '', phone: '', email: '', startDate: '', schedule: '', assignedClasses: [],
@@ -20,7 +22,7 @@ const EMPTY = {
 };
 const EMPTY_LEAVE = { staffId: '', type: '', startDate: '', endDate: '', reason: '' };
 const ANNUAL = 'Yıllık İzin';
-const ROLES = toOptions(['Müdür Yardımcısı', 'Baş Öğretmen', 'Öğretmen', 'Yardımcı Öğretmen', 'Aşçı', 'Temizlik Personeli', 'Güvenlik', 'Şoför', 'Diğer']);
+const ROLES = toOptions(JOB_NAMES);
 const LEAVE_TYPES = toOptions([ANNUAL, 'Sağlık İzni', 'Mazeret İzni', 'Ücretsiz İzin']);
 const STATUS = [{ value: 'active', label: 'Çalışıyor' }, { value: 'passive', label: 'Ayrıldı' }];
 const LEAVE_STATUS = { pending: ['Bekliyor', 'yellow'], approved: ['Onaylandı', 'green'], rejected: ['Reddedildi', 'red'] };
@@ -28,15 +30,17 @@ const LEAVE_STATUS = { pending: ['Bekliyor', 'yellow'], approved: ['Onaylandı',
 const countDays = (start, end) => Math.round((new Date(end) - new Date(start)) / 86400000) + 1;
 
 const StaffManagement = () => {
-  const { currentInstitution } = useAuth();
+  const { currentInstitution, managedJobs, grantLimit, canManageMember, canEdit, changeMember } = useAuth();
+  const editable = canEdit('staff');
   const { data: staff, loading, error, add, update, remove, batch } = useFirestore('staff');
   const { data: leaves, add: addLeave, update: updateLeave } = useFirestore('leaves', { orderBy: ['startDate', 'desc'], limit: 100 });
   const { form, field, toggle, reset, validate } = useForm(EMPTY, validationSchemas.staff);
   const leave = useForm(EMPTY_LEAVE, validationSchemas.leave);
-  const { confirm, run, dialog } = useDialog();
+  const { confirm, notify, run, dialog } = useDialog();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('active');
   const [editing, setEditing] = useState(null);
+  const [granting, setGranting] = useState(null); // { person, intro }: yetki penceresi
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [leaveError, setLeaveError] = useState('');
 
@@ -48,10 +52,37 @@ const StaffManagement = () => {
     .sort(byName);
 
   const open = (person) => { reset({ ...EMPTY, ...person }); setEditing(person || {}); };
-  const save = () => {
+
+  /** Personelin uygulama hesabı (e-posta ile eşleşir); kurucu hesabı burada yönetilmez */
+  const accountOf = (person) => {
+    const email = person.email?.trim().toLowerCase();
+    const found = email && Object.entries(currentInstitution.members).find(([, m]) => m.email === email && m.role !== 'owner');
+    return found ? { uid: found[0], ...found[1] } : null;
+  };
+  const invitee = (person) => ({ name: person.name, email: person.email, job: person.role, classes: person.assignedClasses });
+  const askClose = (account, reason) => confirm({
+    title: 'Uygulama Girişini Kapat', confirmText: 'Evet, Kapat',
+    message: `${reason} ${account.name} hâlâ uygulamaya girebiliyor. Girişi kapatılsın mı?`,
+    action: () => changeMember(account.uid, null)
+  });
+
+  const save = async () => {
     if (!validate()) return false;
     const data = { ...form, leaveBalance: Number(form.leaveBalance) || 0, usedLeave: Number(form.usedLeave) || 0 };
-    return editing.id ? update(editing.id, data) : add(data);
+    if (editing.id) await update(editing.id, data); else await add(data);
+    const mayGrant = managedJobs.includes(data.role); // kurucu veya bu görev kendisine bağlı kişi
+
+    const account = accountOf(data);
+    if (data.status !== 'active') {
+      if (account && canManageMember(account.uid)) askClose(account, 'Personel “Ayrıldı” olarak kaydedildi.');
+    } else if (!editing.id && !account && mayGrant) {
+      setGranting({ person: invitee(data), intro: 'Personel kaydedildi. Uygulamaya girecekse yetkilerini kontrol edip onaylayın. Girmeyecekse bu pencereyi iptal edin, hiçbir şey göremez.' });
+    } else if (account && account.job !== data.role && mayGrant && canManageMember(account.uid)) {
+      setGranting({
+        person: { ...account, job: data.role, role: jobRole(data.role), classes: data.assignedClasses, ...limitedAccess(data.role, grantLimit(data.role)) },
+        intro: `Görevi “${data.role}” oldu. Yetkileri yeni göreve göre hazırlandı; siz onaylayana kadar eski yetkileri geçerli.`
+      });
+    }
   };
 
   const openLeave = () => { leave.reset(EMPTY_LEAVE); setLeaveError(''); setLeaveOpen(true); };
@@ -75,8 +106,10 @@ const StaffManagement = () => {
   return (
     <div className="space-y-6 animate-fadeIn">
       <PageHeader title="Personel" description="Personel kayıtları ve izin takibi">
+        {editable && <>
         <Button variant="outline" icon={CalendarPlus} onClick={openLeave} disabled={!active.length}>İzin Gir</Button>
         <Button icon={Plus} onClick={() => open()}>Yeni Personel</Button>
+        </>}
       </PageHeader>
 
       <StatTiles items={[
@@ -117,12 +150,20 @@ const StaffManagement = () => {
               <div className="flex items-center justify-between pt-3 border-t border-gray-100">
                 <p className="text-sm text-gray-600">Yıllık izin: <strong>{s.leaveBalance - s.usedLeave}</strong> gün kaldı ({s.usedLeave}/{s.leaveBalance})</p>
                 <div className="flex">
-                  <IconButton icon={Edit2} label="Düzenle" onClick={() => open(s)} className="text-purple-600 hover:bg-purple-50" />
+                  {s.status === 'active' && (accountOf(s) ? canManageMember(accountOf(s).uid) : managedJobs.includes(s.role)) && (
+                    <IconButton icon={KeyRound} label={accountOf(s) ? 'Uygulama yetkileri' : 'Giriş yetkisi ver'} className={accountOf(s) ? 'text-green-600 hover:bg-green-50' : 'text-gray-400 hover:bg-gray-100'}
+                      onClick={() => setGranting({ person: accountOf(s) || invitee(s) })} />
+                  )}
+                  {editable && <><IconButton icon={Edit2} label="Düzenle" onClick={() => open(s)} className="text-primary-600 hover:bg-primary-50" />
                   <IconButton icon={Trash2} label="Sil" className="text-red-600 hover:bg-red-50" onClick={() => confirm({
                     title: 'Personeli Sil',
-                    message: `${s.name} kalıcı olarak silinecek. İşten ayrılanlar için durumu "Ayrıldı" yapmanız önerilir.`,
-                    action: () => remove(s.id)
-                  })} />
+                    message: `${s.name} kalıcı olarak silinecek. İşten ayrılanlar için durumu "Ayrıldı" yapmanız önerilir.${accountOf(s) && canManageMember(accountOf(s).uid) ? ' Uygulama girişi de kapatılır.' : ''}`,
+                    action: async () => {
+                      await remove(s.id);
+                      const account = accountOf(s);
+                      if (account && canManageMember(account.uid)) await changeMember(account.uid, null);
+                    }
+                  })} /></>}
                 </div>
               </div>
             </Card>
@@ -140,7 +181,7 @@ const StaffManagement = () => {
                   <p className="font-medium text-gray-800">{l.staffName} <span className="font-normal text-gray-500">• {l.type}</span></p>
                   <p className="text-sm text-gray-600">{formatDate(l.startDate)} – {formatDate(l.endDate)} ({l.days} gün){l.reason && ` • ${l.reason}`}</p>
                 </div>
-                {l.status === 'pending' ? (
+                {l.status === 'pending' && editable ? (
                   <div className="flex gap-2">
                     <Button size="sm" variant="success" icon={Check} onClick={() => approve(l)}>Onayla</Button>
                     <Button size="sm" variant="outline" icon={X} onClick={() => run(() => updateLeave(l.id, { status: 'rejected' }))}>Reddet</Button>
@@ -167,7 +208,11 @@ const StaffManagement = () => {
         </div>
         <CheckboxGroup label="Sınıfları" options={toOptions(currentInstitution.classes)} selected={form.assignedClasses} onToggle={(c) => toggle('assignedClasses', c)} emptyText="Kurum Ayarları bölümünden sınıf ekleyin." />
         <Input label="Notlar" {...field('notes')} />
+        <p className="text-sm text-gray-500">{managedJobs.includes(form.role) ? 'Kaydettikten sonra uygulamaya giriş yetkisi sorulur.' : 'Bu kayıt tek başına uygulamaya giriş açmaz; giriş yetkisini kurucu veya bu görevin bağlı olduğu kişi verir.'}</p>
       </FormModal>
+
+      {granting && <AccessModal {...granting} onClose={() => setGranting(null)}
+        onSaved={() => notify(granting.person.uid ? 'Yetkiler kaydedildi' : 'Davet hazır', granting.person.uid ? 'Yeni yetkiler hemen geçerli.' : 'Bağlantıyı “Ekip ve Yetkiler” sayfasından kişiye gönderin.')} />}
 
       <FormModal isOpen={leaveOpen} onClose={() => setLeaveOpen(false)} onSubmit={saveLeave} title="İzin Gir" size="md">
         <Select label="Personel" options={[...active].sort(byName).map((s) => ({ value: s.id, label: s.name }))} {...leave.field('staffId')} required />
