@@ -5,7 +5,8 @@ import { AlertCircle } from 'lucide-react';
 import { Input } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
 import { errorMessage } from '../utils/errors';
-import { APP_NAME, APP_SLOGAN } from '../brand';
+import { BrandName } from '../components/ui/BrandName';
+import { APP_MEANING, APP_SLOGAN } from '../brand';
 import logo from '../assets/logo.svg';
 import cover from '../assets/cover.svg';
 import { TRIAL_DAYS } from '../utils/billing';
@@ -79,15 +80,16 @@ export const AuthLayout = ({ subtitle, children }) => (
     <div className="hidden lg:block relative overflow-hidden bg-primary-900">
       <img src={cover} alt="" className="absolute inset-0 w-full h-full object-cover" />
       <div className="relative p-12 text-white">
-        <p className="text-5xl font-bold">{APP_NAME}</p>
-        <p className="mt-3 text-xl text-primary-100">{APP_SLOGAN}</p>
+        <p className="text-5xl font-bold"><BrandName onDark /></p>
+        <p className="mt-3 text-2xl font-medium">{APP_MEANING}</p>
+        <p className="mt-1 text-lg text-primary-100">{APP_SLOGAN}</p>
       </div>
     </div>
     <div className="min-h-screen flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl shadow-xl p-8 w-full max-w-md">
         <div className="text-center mb-8">
           <img src={logo} alt="" className="w-28 h-28 mx-auto mb-4" />
-          <h1 className="text-3xl font-bold text-primary-800">{APP_NAME}</h1>
+          <h1 className="text-3xl font-bold text-primary-800"><BrandName /></h1>
           <p className="text-gray-600 mt-2">{subtitle}</p>
         </div>
 
@@ -101,7 +103,7 @@ const Login = ({ isNew }) => {
   const { currentUser } = useAuth();
   if (currentUser) return <Navigate to="/dashboard" replace />;
   return (
-    <AuthLayout subtitle={isNew ? `${TRIAL_DAYS} gün ücretsiz deneyin, kart gerekmez` : 'Anaokulu Yönetim Sistemi'}>
+    <AuthLayout subtitle={isNew ? `${TRIAL_DAYS} gün ücretsiz deneyin, kart gerekmez` : APP_MEANING}>
       <AuthForm isNew={isNew} />
       <p className="mt-6 pt-6 border-t border-gray-200 text-center text-sm text-gray-600">
         {isNew ? 'Hesabınız var mı? ' : 'Kurumunuz henüz kayıtlı değil mi? '}

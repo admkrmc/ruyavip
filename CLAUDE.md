@@ -1,4 +1,4 @@
-# Kindsill (eski adları Rüya VİP, Bridgy VIP) – Güncel Durum (23 Aralık 2026)
+# Kindsill VIP (VIP = Veli İletişim Platformu / Voice in Parenthood; eski adları Rüya VİP, Bridgy VIP) – Güncel Durum (23 Aralık 2026)
 
 > Bu bölüm geçerlidir. Aşağıdaki "Eski Notlar" Aralık 2025'ten kalmadır; oradaki "%100 tamamlandı"
 > ifadesi yalnızca ekran tasarımları içindi, modüllerin çoğu sahte veriyle çalışıyordu.

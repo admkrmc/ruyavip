@@ -7,7 +7,7 @@ import Login from './pages/Login';
 import Join from './pages/Join';
 import Dashboard from './pages/Dashboard';
 import { Button } from './components/ui/Button';
-import { APP_NAME } from './brand';
+import { BrandName } from './components/ui/BrandName';
 import logo from './assets/logo.svg';
 
 const Main = () => {
@@ -17,7 +17,7 @@ const Main = () => {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-primary-50 text-gray-600">
         <img src={logo} alt="" className="w-32 h-32 mb-4" />
-        <p className="text-3xl font-bold text-primary-800 mb-6">{APP_NAME}</p>
+        <p className="text-3xl font-bold text-primary-800 mb-6"><BrandName /></p>
         <div className="w-8 h-8 border-4 border-primary-600 border-t-transparent rounded-full animate-spin mb-3"></div>
         Yükleniyor...
       </div>

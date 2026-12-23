@@ -7,7 +7,7 @@ import { useAuth } from '../contexts/AuthContext';
 import NotificationBell from '../components/NotificationBell';
 import ProfileMenu from '../components/ProfileMenu';
 import { DataState } from '../components/ui/Page';
-import { APP_NAME } from '../brand';
+import { BrandName } from '../components/ui/BrandName';
 import { useMyAreas } from '../hooks/useCleaning';
 import { lazyPage } from '../utils/lazyPage';
 import logo from '../assets/logo.svg';
@@ -61,7 +61,7 @@ const Dashboard = () => {
 
       <aside className={`fixed lg:static inset-y-0 left-0 z-40 w-64 bg-white border-r border-gray-200 flex flex-col transition-transform lg:translate-x-0 lg:visible ${menuOpen ? 'translate-x-0' : '-translate-x-full invisible'}`}>
         <div className="p-6 border-b border-gray-200 flex items-center justify-between">
-          <h1 className="flex items-center gap-3 text-2xl font-bold text-primary-800"><img src={logo} alt="" className="w-12 h-12" />{APP_NAME}</h1>
+          <h1 className="flex items-center gap-3 text-xl font-bold text-primary-800"><img src={logo} alt="" className="w-12 h-12" /><BrandName /></h1>
           <button aria-label="Menüyü kapat" className="lg:hidden p-1" onClick={() => setMenuOpen(false)}><X /></button>
         </div>
         <nav className="flex-1 overflow-y-auto p-4">
