@@ -9,7 +9,7 @@ import { useFirestore } from '../hooks/useFirestore';
 import { useForm } from '../hooks/useForm';
 import { validators } from '../utils/validation';
 import { addDays } from '../utils/dateHelpers';
-import { toOptions } from '../utils/helpers';
+import { toE164, toOptions } from '../utils/helpers';
 import {
   CLEANER_JOB, DELEGABLE_JOBS, LEVELS, MODULES, checkAccess, delegation, grantable, jobRole, limitedAccess, managedJobs as managedJobsOf, memberAccess, setLevel, summarize
 } from '../utils/permissions';
@@ -17,12 +17,13 @@ import {
 const INVITE_DAYS = 7;
 const SCHEMA = {
   name: [validators.required('Ad soyad zorunludur')],
-  email: [validators.required('E-posta zorunludur'), validators.email()]
+  email: [validators.required('E-posta zorunludur'), validators.email()],
+  phone: [validators.required('Şifre oluşturma kodu bu telefona gider'), validators.phone()]
 };
 const ACTIVE = { none: 'bg-gray-500 text-white', view: 'bg-blue-600 text-white', edit: 'bg-primary-700 text-white' };
 
-const initialForm = ({ uid, name = '', email = '', job = '', classes = [], ...member }, limit) => {
-  const base = { name, email, job, classes, managing: managedJobsOf({ ...member, role: 'teacher' }) };
+const initialForm = ({ uid, name = '', email = '', phone = '', job = '', classes = [], ...member }, limit) => {
+  const base = { name, email, phone, job, classes, managing: managedJobsOf({ ...member, role: 'teacher' }) };
   if (uid) return { ...base, job: job || (member.role === 'manager' ? 'Müdür' : ''), ...memberAccess({ ...member, classes }) };
   return { ...base, ...limitedAccess(job, limit) };
 };
@@ -82,7 +83,7 @@ const AccessModal = ({ person, onClose, onSaved, intro }) => {
         throw Object.assign(new Error('member'), { userMessage: 'Bu e-posta zaten ekibinizde. Yetkisini listeden düzenleyin.' });
       }
       if (isOwner && !form.managing.length) delete data.manages;
-      await set(newId(), { ...data, name: form.name.trim(), email, institutionName: currentInstitution.name, expiresAt: addDays(new Date(), INVITE_DAYS) });
+      await set(newId(), { ...data, name: form.name.trim(), email, phone: toE164(form.phone), institutionName: currentInstitution.name, expiresAt: addDays(new Date(), INVITE_DAYS) });
     }
     onSaved?.(data);
   };
@@ -95,6 +96,7 @@ const AccessModal = ({ person, onClose, onSaved, intro }) => {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <Input label="Ad Soyad" maxLength={100} {...field('name')} required />
           <Input label="E-posta" type="email" placeholder="Bu adresle giriş yapacak" {...field('email')} required />
+          <Input label="Cep telefonu" type="tel" placeholder="0532 111 2233" {...field('phone')} required />
         </div>
       )}
       <Select label="Görev" options={toOptions(managedJobs)} value={job} onChange={(e) => chooseJob(e.target.value)}

@@ -4,15 +4,15 @@ import { Button } from '../components/ui/Button';
 import { useAuth } from '../contexts/AuthContext';
 import { getById } from '../services/firestore';
 import { errorMessage } from '../utils/errors';
-import { AuthForm, AuthLayout } from './Login';
+import InviteAccount from '../components/InviteAccount';
+import { AuthLayout } from './Login';
 
 /** Veli daveti: /veli-davet/{kurum}/{kod} */
 const JoinParent = () => {
   const { institutionId, code } = useParams();
-  const { currentUser, loading, joinAsParent, signOut } = useAuth();
+  const { loading, joinAsParent } = useAuth();
   const navigate = useNavigate();
   const [invite, setInvite] = useState(undefined); // undefined: yükleniyor, null: geçersiz
-  const [isNew, setIsNew] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -45,30 +45,13 @@ const JoinParent = () => {
   }
   if (!invite || loading) return <AuthLayout subtitle="Davetiniz açılıyor...">{alert}</AuthLayout>;
 
-  if (!currentUser) {
-    return (
-      <AuthLayout subtitle="Veli girişi">
-        <p className="mb-6 text-gray-700">Merhaba {invite.name}, <strong>{invite.institutionName}</strong> sizi çocuğunuzun gününü takip etmeye davet etti. Kendinize bir şifre belirleyin.</p>
-        <AuthForm key={isNew} isNew={isNew} invite={invite} />
-        <button type="button" onClick={() => setIsNew(!isNew)} className="mt-6 w-full text-center text-sm font-semibold text-primary-600">
-          {isNew ? 'Bu e-posta ile hesabım var, giriş yapayım' : 'Hesabım yok, oluşturayım'}
-        </button>
-      </AuthLayout>
-    );
-  }
-  if (currentUser.email.toLowerCase() !== invite.email) {
-    return (
-      <AuthLayout subtitle="Farklı bir hesaptasınız">
-        <p className="mb-6 text-gray-700">Davet {invite.email} adresine gönderildi, siz {currentUser.email} ile giriş yaptınız.</p>
-        <Button onClick={signOut} className="w-full">Çıkış Yap ve Devam Et</Button>
-      </AuthLayout>
-    );
-  }
   return (
-    <AuthLayout subtitle="Son adım">
-      <p className="mb-6 text-gray-700"><strong>{invite.institutionName}</strong> veli ekranına {invite.name} olarak giriyorsunuz.</p>
-      {alert}
-      <Button size="lg" loading={saving} onClick={join} className="w-full">Veli Ekranını Aç</Button>
+    <AuthLayout subtitle="Veli girişi">
+      <p className="mb-6 text-gray-700">Merhaba {invite.name}, <strong>{invite.institutionName}</strong> sizi çocuğunuzun gününü takip etmeye davet etti.</p>
+      <InviteAccount invite={invite}>
+        {alert}
+        <Button size="lg" loading={saving} onClick={join} className="w-full">Veli Ekranını Aç</Button>
+      </InviteAccount>
     </AuthLayout>
   );
 };

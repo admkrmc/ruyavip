@@ -13,13 +13,15 @@
 - **İsmi gizli iletim:** Firestore alan gizleyemez; bu yüzden alıcıya göndereni, çocuğu ve sınıfı içermeyen ayrı kayıt yazılır (`hiddenDelivery`). Asıl kaydı görebilen kişi alıcı seçilemez. Kopyaya asıl kaydı ele veren alan eklemeyin.
 - **Firma ekranı** (`src/pages/FirmApp.jsx`): `src/firm.js` ve `firestore.rules` `isFirm()` içindeki kimlikler (ikisi aynı olmalı) girişte müşteri listesine düşer. Okulu açar (`customers/{id}` kartı + `billing/{id}`), kurucuya teslim bağlantısı verir (`ownerInvites/{kod}` → `/kurucu-davet/{kod}`, 7 gün, tek kullanım). Paket 10 aktif öğrencidir; personel ve veli sayılmaz. Firma `institutions` altını okuyamaz.
 - **Destek izni:** kurucu “Kurum Ayarları”ndan bir kişinin ekranını süreli açar (`supportAccess/{kurumId}`, en çok 3 gün) → `/destek/{kurumId}`. Kurallarda `actor()` yalnızca okuma koşullarında kullanılır; yazma koşullarına eklemeyin. Mesajlar, davetler ve veli hesapları destek görünümünde kapalıdır. İstemcide `SupportProvider` + `utils/viewOnly`. İzin sürerken firma ile kurucu `supportAccess/{kurumId}/chat` içinde taşınabilir pencereden yazışır (`SupportChat`).
-- Kayıt (`/kayit`) açıktır; her yeni kurum 14 gün, 50 öğrencilik deneme alır. Bir kişinin art arda deneme kurumu açması henüz engellenmiyor.
+- **Açık kayıt yok.** Okulu yalnızca firma açar; diğer herkes davetle gelir. Okulu olmayan hesap `NoSchool` ekranını görür.
+- **Şifre ve SMS:** şifre oluşturma (`InviteAccount`) ve sıfırlama (`/sifre`) önce telefona 6 haneli kod gönderir (`PhoneCode`, Firebase Phone Auth). Davetlerin hepsinde `phone` (+905…) zorunludur ve kurallar davetin e-postasını VE telefonunu jetonla karşılaştırır (`verifiedFor`). `registered/{sha256(e-posta|telefon)}` kaydı yoksa sıfırlama “Kayıtlı kullanıcı değil” der. Telefonu olmayan eski hesap `/telefon` sayfasından bağlar. Bir telefon tek hesaba bağlanır.
+- **SMS için canlı ayar gerekir:** Blaze planı, Authentication'da Telefon girişi, SMS bölgesi olarak Türkiye, yetkili alan adlarında `kindsill.web.app`. Bunlar olmadan kimse şifre oluşturamaz.
 - Kişiler davet bağlantısıyla katılır (`/davet/{kurum}/{kod}`, 7 gün, tek kullanım). E-posta gönderilmez.
 - **Kartla ödeme yok.** Aboneliğim sayfası yalnızca durum ve fiyat gösterir. Paket firma ekranından açılır.
 - Veritabanına bağlı modüller: panel, öğrenci, veli, personel/izin, yoklama, günlük rapor, ödeme, duyuru, yemek menüsü, mesajlar, veli ekranı, kurum ayarları.
 - Menüden gizli, hâlâ sahte verili: MessagingSystem, Gallery, ApprovalSystem, MedicineTracking, ShuttleTracking, Newsletter, Analytics.
   Birini açmak için `useFirestore`'a bağlayıp `src/pages/Dashboard.jsx` içindeki `MENU`'ye ekleyin.
-- SMS, e-posta ve bildirim altyapısı yok. Mesajlar WhatsApp'ta hazır açılır, göndermeyi kullanıcı yapar.
+- Şifre kodu dışında SMS, e-posta ve bildirim altyapısı yok. Mesajlar WhatsApp'ta hazır açılır, göndermeyi kullanıcı yapar.
 
 ## Mimari
 - Veri yolu: `institutions/{kurumId}/{koleksiyon}/{belge}`; kurum belgesi `{ name, classes[], memberIds[], members{uid: {role, classes, name, email}} }`.

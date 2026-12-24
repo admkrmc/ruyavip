@@ -2,7 +2,9 @@ import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import ErrorBoundary from './components/ErrorBoundary';
-import InstitutionSetup from './components/InstitutionSetup';
+import NoSchool from './components/NoSchool';
+import AddPhone from './pages/AddPhone';
+import ResetPassword from './pages/ResetPassword';
 import Login from './pages/Login';
 import Join from './pages/Join';
 import FirmApp from './pages/FirmApp';
@@ -45,7 +47,7 @@ const Main = ({ parent }) => {
   }
   if (isFirm) return <FirmApp />;
   if (isParent && (parent || !currentInstitution)) return <ParentApp />;
-  if (!currentInstitution) return <InstitutionSetup />;
+  if (!currentInstitution) return <NoSchool />;
   // key: kurum değişince açık form ve filtreler sıfırlanır
   return <Dashboard key={currentInstitution.id} />;
 };
@@ -55,8 +57,9 @@ const App = () => (
     <Router>
       <AuthProvider>
         <Routes>
-          <Route path="/login" element={<Login key="giris" />} />
-          <Route path="/kayit" element={<Login key="kayit" isNew />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/sifre" element={<ResetPassword />} />
+          <Route path="/telefon" element={<AddPhone />} />
           <Route path="/davet/:institutionId/:code" element={<Join />} />
           <Route path="/destek/:institutionId" element={<SupportView />} />
           <Route path="/kurucu-davet/:code" element={<JoinOwner />} />

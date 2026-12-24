@@ -2,8 +2,6 @@
 export const YEARLY_PRICE = 390; // öğrenci başı, KDV dahil, 12 ay
 export const MIN_SEATS = 20;
 export const PACK_SIZE = 10; // satış 10'arlı pakettir; firestore.rules ile aynı olmalı
-export const TRIAL_DAYS = 14;
-export const TRIAL_SEATS = 50; // firestore.rules ile aynı olmalı
 export const GRACE_DAYS = 15; // firestore.rules ile aynı olmalı
 
 const DAY = 86400000;

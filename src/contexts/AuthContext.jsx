@@ -1,15 +1,16 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
-  signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, signOut, onAuthStateChanged, sendPasswordResetEmail
+  signInWithEmailAndPassword, updateProfile, signOut, onAuthStateChanged, updatePassword, deleteUser,
+  EmailAuthProvider, linkWithCredential, RecaptchaVerifier, signInWithPhoneNumber, linkWithPhoneNumber
 } from 'firebase/auth';
 import { auth } from '../firebase/config';
 import * as service from '../services/firestore';
-import { byName } from '../utils/helpers';
+import { byName, contactKey } from '../utils/helpers';
 import { allows, canManage, managedJobs, memberAccess } from '../utils/permissions';
 import { isFirmAdmin } from '../firm';
 import { errorMessage } from '../utils/errors';
 import { assertWritable } from '../utils/viewOnly';
-import { billingStatus, TRIAL_DAYS, TRIAL_SEATS } from '../utils/billing';
+import { billingStatus } from '../utils/billing';
 
 const AuthContext = createContext();
 const SELECTED_KEY = 'selectedInstitution';
@@ -43,6 +44,7 @@ const memberValue = (currentInstitution, uid) => {
 
 export const AuthProvider = ({ children }) => {
   const [currentUser, setCurrentUser] = useState(null);
+  const [, setAccountVersion] = useState(0); // hesaba e-posta/telefon bağlanınca Firebase olay göndermez
   const [userProfile, setUserProfile] = useState(null);
   const [institutions, setInstitutions] = useState([]);
   const [selectedId, setSelectedId] = useState(() => localStorage.getItem(SELECTED_KEY));
@@ -115,22 +117,47 @@ export const AuthProvider = ({ children }) => {
     setSelectedId(id);
   };
 
-  const createInstitution = async ({ name, classes }) => {
-    const id = service.newId('institutions');
-    const { uid, email, displayName } = auth.currentUser;
-    await service.commitBatch([
-      {
-        type: 'set', path: 'institutions', id,
-        data: { name: name.trim(), classes, memberIds: [uid], members: { [uid]: { role: 'owner', classes: [], name: displayName || email, email } } }
-      },
-      {
-        type: 'set', path: 'billing', id,
-        data: { plan: 'trial', seats: TRIAL_SEATS, activeIds: [], validUntil: new Date(Date.now() + TRIAL_DAYS * 86400000) }
-      },
-      // Firmanın müşteri listesinde görünen kart
-      { type: 'set', path: 'customers', id, data: { name: name.trim(), ownerName: displayName || email, ownerEmail: email, source: 'trial' } }
-    ]);
-    switchInstitution(id);
+  // --- Hesap: şifre ancak telefona gelen kodla oluşturulur veya sıfırlanır ---
+  const refreshAccount = async () => {
+    await auth.currentUser.getIdToken(true); // kurallar e-postayı ve telefonu jetondan okur
+    setAccountVersion((v) => v + 1);
+  };
+  /** Girişli hesaba telefon bağlar; girişsizse telefonun hesabına sokar. Sonuç: { confirm(kod) } */
+  const sendCode = async (phone, container) => {
+    const spot = container.appendChild(document.createElement('div')); // her gönderimde yeni denetim kutusu gerekir
+    const verifier = new RecaptchaVerifier(auth, spot, { size: 'invisible' });
+    try {
+      return await (auth.currentUser ? linkWithPhoneNumber(auth.currentUser, phone, verifier) : signInWithPhoneNumber(auth, phone, verifier));
+    } finally {
+      verifier.clear();
+    }
+  };
+  const isRegistered = async (email, phone) => !!(await service.getById('registered', await contactKey(email, phone)));
+  /** Doğrulanmış e-posta + telefon çiftini kaydeder; şifre sıfırlama buna bakar. */
+  const savePhone = async () => {
+    await refreshAccount();
+    const { email, phoneNumber } = auth.currentUser;
+    await service.set('registered', await contactKey(email, phoneNumber), {});
+  };
+  /** Telefonu doğrulanmış kişinin e-posta ve şifresini oluşturur. */
+  const finishAccount = async ({ name, email, password }) => {
+    const user = auth.currentUser;
+    try {
+      await linkWithCredential(user, EmailAuthProvider.credential(email, password));
+    } catch (err) {
+      // E-postanın eski hesabı var: telefon boşta kalsın ki o hesaba bağlanabilsin
+      if (err.code === 'auth/email-already-in-use') await deleteUser(user);
+      throw err;
+    }
+    await updateProfile(user, { displayName: name.trim() });
+    await savePhone();
+  };
+  /** Sıfırlamada koddan sonra: telefon gerçekten bu e-postanın hesabına mı ait? */
+  const confirmOwner = async (email) => {
+    const user = auth.currentUser;
+    if (user.email?.toLowerCase() === email.trim().toLowerCase()) return;
+    if (user.email) await signOut(auth); else await deleteUser(user);
+    throw Object.assign(new Error('not-registered'), { userMessage: 'Kayıtlı kullanıcı değil.' });
   };
 
   /** Firmanın açtığı okulu kurucu teslim alır. Paketi (billing) firma önceden yazmıştır. */
@@ -193,15 +220,15 @@ export const AuthProvider = ({ children }) => {
     currentInstitution,
     loading,
     error,
+    sendCode,
+    isRegistered,
+    savePhone,
+    finishAccount,
+    confirmOwner,
+    changePassword: (password) => updatePassword(auth.currentUser, password),
     signIn: (email, password) => signInWithEmailAndPassword(auth, email.trim(), password),
-    register: async (name, email, password) => {
-      const { user } = await createUserWithEmailAndPassword(auth, email.trim(), password);
-      await updateProfile(user, { displayName: name.trim() });
-    },
     signOut: () => signOut(auth),
-    resetPassword: (email) => sendPasswordResetEmail(auth, email.trim()),
     switchInstitution,
-    createInstitution,
     updateInstitution: (id, data) => service.update('institutions', id, data)
   };
 
@@ -226,7 +253,6 @@ export const SupportProvider = ({ institution, billing, uid, children }) => {
     switchInstitution: () => {},
     // Kişinin ekranındaki düğmeler görünür ama çalışmaz
     changeMember: async () => assertWritable(),
-    createInstitution: async () => assertWritable(),
     signOut: () => window.location.assign('/dashboard')
   };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

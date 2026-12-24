@@ -113,22 +113,30 @@ service cloud.firestore {
     function portal(id) { return exists(portalPath(id)) ? get(portalPath(id)).data : {'open': {}, 'inbox': ''}; }
     function opened(id, module) { return portal(id).open.get(module, false) == true; }
 
+    // Şifre oluşturma ve sıfırlama telefona gelen kodla yapılır; jetonda doğrulanmış telefon bulunur.
+    // Davet yalnızca içindeki e-posta VE telefonla doğrulanmış hesapla kullanılabilir.
+    function verifiedFor(invite) {
+      return invite.email == request.auth.token.email && invite.phone == request.auth.token.phone_number;
+    }
+    function validPhone(d) { return d.phone is string && d.phone.matches('[+][1-9][0-9]{7,14}'); }
+
+    // Kayıtlı kişi mi? Anahtar e-posta|telefon özetidir; ikisini birden bilmeyen kimin kayıtlı olduğunu öğrenemez.
+    match /registered/{key} {
+      allow get: if true;
+      allow create, update: if signedIn()
+        && key == hashing.sha256(request.auth.token.email.lower() + '|' + request.auth.token.phone_number).toHexString().lower()
+        && request.resource.data.keys().hasOnly(['createdAt', 'updatedAt']);
+    }
+
     // --- Firma (ürünü satan) ---
     // Okulların paketini ve süresini yönetir; okul kayıtlarını (institutions altı) okuyamaz.
     // Liste src/firm.js ile aynı olmalıdır.
     function isFirm() { return signedIn() && request.auth.uid in ['firma-yonetici']; }
 
-    // Müşteri kartı. Kendi deneme kurumunu açan kurucu yalnızca ilk kartı yazar.
+    // Müşteri kartı
     match /customers/{institutionId} {
       allow read: if isFirm();
       allow create, update: if isFirm() && request.resource.data.name is string && request.resource.data.name.size() <= 100;
-      allow create: if signedIn() && !exists(instPath(institutionId))
-        && roleIn(getAfter(instPath(institutionId)).data.members) == 'owner'
-        && request.resource.data.keys().hasOnly(['name', 'ownerName', 'ownerEmail', 'source', 'createdAt', 'updatedAt'])
-        && request.resource.data.name == getAfter(instPath(institutionId)).data.name
-        && request.resource.data.ownerName is string && request.resource.data.ownerName.size() <= 100
-        && request.resource.data.ownerEmail == request.auth.token.email
-        && request.resource.data.source == 'trial';
     }
     // Kurucunun verdiği süreli destek izni: kimin ekranı, ne zamana kadar. En çok 3 gün.
     match /supportAccess/{institutionId} {
@@ -165,7 +173,7 @@ service cloud.firestore {
       allow list: if isFirm();
       allow create: if isFirm()
         && request.resource.data.institutionId is string && !exists(instPath(request.resource.data.institutionId))
-        && request.resource.data.email is string && request.resource.data.institutionName is string
+        && request.resource.data.email is string && validPhone(request.resource.data) && request.resource.data.institutionName is string
         && request.resource.data.expiresAt is timestamp
         && request.resource.data.expiresAt <= request.time + duration.value(8, 'd');
       allow delete: if isFirm()
@@ -186,15 +194,6 @@ service cloud.firestore {
       allow create: if isFirm() && validPlan() && request.resource.data.activeIds == [];
       allow update: if isFirm() && validPlan()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['plan', 'seats', 'validUntil', 'updatedAt']);
-      allow create: if signedIn()
-        && !exists(instPath(institutionId))
-        && roleIn(getAfter(instPath(institutionId)).data.members) == 'owner'
-        && request.resource.data.keys().hasOnly(['plan', 'seats', 'activeIds', 'validUntil', 'createdAt', 'updatedAt'])
-        && request.resource.data.plan == 'trial'
-        && request.resource.data.seats == 50
-        && request.resource.data.activeIds == []
-        && request.resource.data.validUntil is timestamp
-        && request.resource.data.validUntil <= request.time + duration.value(15, 'd');
       allow update: if canEdit(institutionId, 'students')
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activeIds', 'updatedAt'])
         && request.resource.data.activeIds is list
@@ -250,7 +249,7 @@ service cloud.firestore {
           && me.get('allClasses', null) == invite.get('allClasses', null)
           && me.get('perms', null) == invite.get('perms', null)
           && me.get('manages', null) == invite.get('manages', null)
-          && me.email == invite.email && invite.email == request.auth.token.email
+          && me.email == invite.email && verifiedFor(invite)
           && request.time < invite.expiresAt
           && !existsAfter(path); // davet tek kullanımlıktır
       }
@@ -259,7 +258,7 @@ service cloud.firestore {
         let d = request.resource.data;
         let path = /databases/$(database)/documents/ownerInvites/$(d.members[request.auth.uid].invite);
         let invite = get(path).data;
-        return invite.institutionId == institutionId && invite.email == request.auth.token.email
+        return invite.institutionId == institutionId && verifiedFor(invite)
           && d.name == invite.institutionName && request.time < invite.expiresAt && !existsAfter(path);
       }
 
@@ -269,9 +268,8 @@ service cloud.firestore {
         && request.resource.data.memberIds == [request.auth.uid]
         && request.resource.data.members.keys() == [request.auth.uid]
         && roleIn(request.resource.data.members) == 'owner'
-        && existsAfter(billPath(institutionId))
-        // Paketi hazır okulu yalnızca firmanın davet ettiği kurucu açabilir
-        && (!exists(billPath(institutionId)) || openedByInvite())
+        // Okulu yalnızca firmanın davet ettiği kurucu açar; paketini firma önceden yazmıştır
+        && exists(billPath(institutionId)) && openedByInvite()
         && validInstitution();
       allow update: if levelIn(resource.data.members, 'settings') == 'edit'
         && changed().hasOnly(['name', 'classes', 'updatedAt'])
@@ -290,7 +288,7 @@ service cloud.firestore {
           || (isMember(institutionId) && resource.data.job in managed(institutionId));
         allow create: if (roleOf(institutionId) == 'owner' ? validAccess(request.resource.data)
             : isMember(institutionId) && delegateMayGrant(institutionId, request.resource.data, {}))
-          && request.resource.data.email is string
+          && request.resource.data.email is string && validPhone(request.resource.data)
           && request.resource.data.expiresAt is timestamp
           && request.resource.data.expiresAt <= request.time + duration.value(8, 'd');
         allow delete: if roleOf(institutionId) == 'owner'
@@ -381,7 +379,7 @@ service cloud.firestore {
           return d.keys().hasOnly(['name', 'email', 'relation', 'children', 'canMessage', 'invite', 'createdAt', 'updatedAt'])
             && d.name == invite.name && d.email == invite.email && d.relation == invite.relation
             && d.children == invite.children && d.canMessage == invite.canMessage
-            && invite.email == request.auth.token.email
+            && verifiedFor(invite)
             && request.time < invite.expiresAt
             && !existsAfter(path);
         }
@@ -398,7 +396,7 @@ service cloud.firestore {
         allow get: if true;
         allow list, delete: if roleOf(institutionId) == 'owner';
         allow create: if roleOf(institutionId) == 'owner'
-          && request.resource.data.email is string && request.resource.data.name is string && request.resource.data.relation is string
+          && request.resource.data.email is string && validPhone(request.resource.data) && request.resource.data.name is string && request.resource.data.relation is string
           && request.resource.data.children is list && request.resource.data.children.size() > 0 && request.resource.data.children.size() <= 10
           && request.resource.data.canMessage is bool
           && request.resource.data.expiresAt is timestamp

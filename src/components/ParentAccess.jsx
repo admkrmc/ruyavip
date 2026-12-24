@@ -12,22 +12,23 @@ import { useFirestore } from '../hooks/useFirestore';
 import { useForm } from '../hooks/useForm';
 import { usePortal } from '../hooks/usePortal';
 import { addDays, formatDate } from '../utils/dateHelpers';
-import { byName, openWhatsApp, toOptions } from '../utils/helpers';
+import { byName, openWhatsApp, toE164, toOptions } from '../utils/helpers';
 import { RELATIONS, SECTIONS } from '../utils/portal';
 import { validators } from '../utils/validation';
 
 const SCHEMA = {
   name: [validators.required('Ad soyad zorunludur')],
   email: [validators.required('Veli bu e-posta ile giriş yapacak'), validators.email()],
+  phone: [validators.required('Şifre oluşturma kodu bu telefona gider'), validators.phone()],
   relation: [validators.required('Yakınlığını seçin')]
 };
 
 const LoginModal = ({ person, students, onClose, onSave }) => {
-  const { form, field, setField, toggle, validate } = useForm({ canMessage: true, ...person }, SCHEMA);
+  const { form, field, setField, toggle, validate } = useForm({ canMessage: true, ...person }, person.id ? { name: SCHEMA.name, relation: SCHEMA.relation } : SCHEMA);
   const save = () => {
     if (!validate()) return false;
     if (!form.children.length || form.children.length > 10) throw Object.assign(new Error('form'), { userMessage: 'En az bir, en çok on çocuk seçin.' });
-    return onSave({ name: form.name.trim(), email: form.email.trim().toLowerCase(), relation: form.relation, children: form.children, canMessage: form.canMessage });
+    return onSave({ name: form.name.trim(), email: form.email.trim().toLowerCase(), phone: toE164(form.phone), relation: form.relation, children: form.children, canMessage: form.canMessage });
   };
   return (
     <FormModal isOpen onClose={onClose} onSubmit={save} title={person.id ? `${person.name} – Veli Girişi` : 'Veli Girişi Ver'} submitText={person.id ? 'Kaydet' : 'Davet Oluştur'}>
@@ -35,20 +36,25 @@ const LoginModal = ({ person, students, onClose, onSave }) => {
         <Input label="Ad Soyad" maxLength={100} {...field('name')} required />
         <Select label="Yakınlık" options={toOptions(RELATIONS)} {...field('relation')} required />
       </div>
-      {!person.id && <Input label="E-posta" type="email" placeholder="Bu adresle giriş yapacak" {...field('email')} required />}
+      {!person.id && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <Input label="E-posta" type="email" placeholder="Bu adresle giriş yapacak" {...field('email')} required />
+          <Input label="Cep telefonu" type="tel" placeholder="0532 111 2233" {...field('phone')} required />
+        </div>
+      )}
       <CheckboxGroup label="Hangi çocukları görsün?" selected={form.children} onToggle={(id) => toggle('children', id)} emptyText="Aktif öğrenci yok."
         options={students.map((s) => ({ value: s.id, label: `${s.name} (${s.className})` }))} />
       <label className="flex items-start gap-2 text-sm text-gray-700">
         <input type="checkbox" checked={form.canMessage} onChange={(e) => setField('canMessage', e.target.checked)} className="mt-0.5 w-4 h-4 accent-primary-600" />
         <span>Okula mesaj yazabilsin. Kapalıyken yalnızca hazır bildirim (“gelmeyecek”, “ilacı var” gibi) gönderebilir.</span>
       </label>
-      {!person.id && <p className="text-sm text-gray-500">Anne ve babaya ayrı ayrı giriş verebilirsiniz. Her biri yalnızca seçtiğiniz çocukları görür.</p>}
+      {!person.id && <p className="text-sm text-gray-500">Anne ve babaya ayrı ayrı giriş verebilirsiniz; e-postaları ve telefonları farklı olmalıdır. Her biri yalnızca seçtiğiniz çocukları görür.</p>}
     </FormModal>
   );
 };
 
 /** Kurucunun veli girişi yönetimi. invite: veli kartından gelen hazır bilgiler */
-const ParentAccess = ({ parents, students, invite, onInviteClose }) => {
+const ParentAccess = ({ students, invite, onInviteClose }) => {
   const { currentInstitution } = useAuth();
   const { portal, saved, savePortal } = usePortal();
   const { data: guardians, update, remove } = useFirestore('guardians');
@@ -59,7 +65,6 @@ const ParentAccess = ({ parents, students, invite, onInviteClose }) => {
   const active = students.filter((s) => s.status === 'active').sort(byName);
   const childNames = (ids) => students.filter((s) => ids.includes(s.id)).map((s) => s.name).join(', ') || 'Çocuk seçilmedi';
   const link = (i) => `${window.location.origin}/veli-davet/${currentInstitution.id}/${i.id}`;
-  const phoneOf = (i) => parents.find((p) => p.email?.trim().toLowerCase() === i.email)?.phone;
 
   const create = async (data) => {
     if (guardians.some((g) => g.email === data.email)) throw Object.assign(new Error('guardian'), { userMessage: 'Bu e-postanın zaten veli girişi var. Çocuklarını listeden düzenleyin.' });
@@ -95,7 +100,7 @@ const ParentAccess = ({ parents, students, invite, onInviteClose }) => {
                   <p className="font-medium text-gray-800">{i.name} <Badge>{i.relation}</Badge></p>
                   <p className="text-sm text-gray-500 break-all">{i.email} • {childNames(i.children)} • {i.expiresAt.toDate() < new Date() ? 'Süresi doldu' : `Son gün: ${formatDate(i.expiresAt.toDate())}`}</p>
                 </div>
-                <Button size="sm" variant="success" icon={MessageSquare} onClick={() => openWhatsApp(phoneOf(i), `Merhaba ${i.name}, ${currentInstitution.name} sizi ${APP_NAME} uygulamasına davet etti. ${i.email} adresinizle katılın:\n${link(i)}`)}>WhatsApp ile Gönder</Button>
+                <Button size="sm" variant="success" icon={MessageSquare} onClick={() => openWhatsApp(i.phone, `Merhaba ${i.name}, ${currentInstitution.name} sizi ${APP_NAME} uygulamasına davet etti. ${i.email} adresinizle katılın:\n${link(i)}`)}>WhatsApp ile Gönder</Button>
                 <IconButton icon={Copy} label={`${i.name} bağlantısını kopyala`} onClick={() => run(async () => { await navigator.clipboard.writeText(link(i)); notify('Bağlantı kopyalandı', `Yalnızca ${i.email} hesabıyla çalışır.`); })} />
                 <IconButton icon={Trash2} label={`${i.name} davetini iptal et`} className="text-red-600 hover:bg-red-50" onClick={() => run(() => cancel(i.id))} />
               </li>

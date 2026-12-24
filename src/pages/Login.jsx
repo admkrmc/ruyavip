@@ -9,45 +9,25 @@ import { BrandName } from '../components/ui/BrandName';
 import { APP_MEANING, APP_SLOGAN } from '../brand';
 import logo from '../assets/logo.svg';
 import cover from '../assets/cover.svg';
-import { TRIAL_DAYS } from '../utils/billing';
 
-/** Giriş ve kayıt formu. invite verilirse e-posta davetteki adrese sabitlenir. */
-export const AuthForm = ({ isNew, invite }) => {
-  const { signIn, register, resetPassword } = useAuth();
-  const [name, setName] = useState(invite?.name || '');
-  const [email, setEmail] = useState(invite?.email || '');
+/** Giriş formu. email verilirse (davet) adres sabittir. */
+export const AuthForm = ({ email: fixed }) => {
+  const { signIn } = useAuth();
+  const [email, setEmail] = useState(fixed || '');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-  const [info, setInfo] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const attempt = async (action) => {
+  const handleSubmit = async (e) => {
+    e.preventDefault();
     setError('');
-    setInfo('');
     setLoading(true);
     try {
-      await action();
+      await signIn(email, password);
     } catch (err) {
       setError(errorMessage(err));
-    } finally {
-      setLoading(false);
     }
-  };
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    attempt(() => (isNew ? register(name, email, password) : signIn(email, password)));
-  };
-
-  const handleReset = () => {
-    if (!email.trim()) {
-      setError('Önce e-posta adresinizi yazın.');
-      return;
-    }
-    attempt(async () => {
-      await resetPassword(email);
-      setInfo('Bu adres kayıtlıysa şifre yenileme bağlantısı gönderildi.');
-    });
+    setLoading(false);
   };
 
   return (
@@ -57,20 +37,12 @@ export const AuthForm = ({ isNew, invite }) => {
           <AlertCircle className="w-5 h-5 shrink-0" /> {error}
         </div>
       )}
-      {info && <p role="status" className="mb-4 p-4 bg-green-50 border border-green-200 rounded-lg text-green-700">{info}</p>}
-
       <form onSubmit={handleSubmit} className="space-y-4">
-        {isNew && <Input label="Ad Soyad" autoComplete="name" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} required />}
-        <Input label="E-posta" type="email" autoComplete="username" value={email} readOnly={!!invite} onChange={(e) => setEmail(e.target.value)} required />
-        <Input label="Şifre" type="password" minLength={isNew ? 6 : undefined} autoComplete={isNew ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} required />
-        <Button type="submit" size="lg" loading={loading} className="w-full">{isNew ? 'Hesap Oluştur' : 'Giriş Yap'}</Button>
+        <Input label="E-posta" type="email" autoComplete="username" value={email} readOnly={!!fixed} onChange={(e) => setEmail(e.target.value)} required />
+        <Input label="Şifre" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        <Button type="submit" size="lg" loading={loading} className="w-full">Giriş Yap</Button>
       </form>
-
-      {!isNew && (
-        <button type="button" onClick={handleReset} disabled={loading} className="mt-6 w-full text-center text-sm text-primary-600 hover:text-primary-700">
-          Şifremi unuttum
-        </button>
-      )}
+      <Link to="/sifre" className="block mt-6 text-center text-sm text-primary-600 hover:text-primary-700">Şifremi unuttum</Link>
     </>
   );
 };
@@ -99,16 +71,13 @@ export const AuthLayout = ({ subtitle, children }) => (
   </div>
 );
 
-const Login = ({ isNew }) => {
+const Login = () => {
   const { currentUser } = useAuth();
   if (currentUser) return <Navigate to="/dashboard" replace />;
   return (
-    <AuthLayout subtitle={isNew ? `${TRIAL_DAYS} gün ücretsiz deneyin, kart gerekmez` : APP_MEANING}>
-      <AuthForm isNew={isNew} />
-      <p className="mt-6 pt-6 border-t border-gray-200 text-center text-sm text-gray-600">
-        {isNew ? 'Hesabınız var mı? ' : 'Kurumunuz henüz kayıtlı değil mi? '}
-        <Link to={isNew ? '/login' : '/kayit'} className="font-semibold text-primary-600">{isNew ? 'Giriş yapın' : 'Ücretsiz deneyin'}</Link>
-      </p>
+    <AuthLayout subtitle={APP_MEANING}>
+      <AuthForm />
+      <p className="mt-6 pt-6 border-t border-gray-200 text-center text-sm text-gray-600">İlk kez mi giriyorsunuz? Size gönderilen davet bağlantısını açın, telefonunuza gelen kodla şifrenizi oluşturun.</p>
     </AuthLayout>
   );
 };

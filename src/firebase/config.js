@@ -21,6 +21,7 @@ auth.languageCode = 'tr';
 // Yerel test: npm run emulators + npm run dev:test (canlı veriye dokunmaz)
 if (import.meta.env.DEV && import.meta.env.VITE_USE_EMULATOR === 'true') {
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  auth.settings.appVerificationDisabledForTesting = true; // SMS gönderilmez, kod emülatörden okunur
   connectFirestoreEmulator(db, '127.0.0.1', 8080);
 }
 

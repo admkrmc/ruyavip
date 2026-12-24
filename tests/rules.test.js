@@ -4,8 +4,9 @@ import { compose, deliverPatch, forwardPatch, hiddenDelivery, returnPatch, seenP
 import { FIRM_ADMINS } from '../src/firm.js';
 import { test, after, before } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { initializeApp, deleteApp } from 'firebase/app';
-import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword } from 'firebase/auth';
+import { getAuth, connectAuthEmulator, signInWithEmailAndPassword } from 'firebase/auth';
 import {
   getFirestore, connectFirestoreEmulator, collection, doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc,
   query, where, terminate, writeBatch, arrayUnion, arrayRemove, deleteField, serverTimestamp
@@ -18,7 +19,14 @@ const DAY = 86400000;
 const inDays = (n) => new Date(Date.now() + n * DAY);
 const run = Date.now();
 const apps = [];
+/** E-postası ve telefonu doğrulanmış hesap (gerçekte SMS koduyla oluşur) */
+const makeUser = (fields) => fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/demo-ruyavip/accounts', {
+  method: 'POST', headers: { Authorization: 'Bearer owner', 'content-type': 'application/json' }, body: JSON.stringify({ password: 'test1234', ...fields })
+});
+let phones = 0;
 const client = async (name) => {
+  phones += 1;
+  const phone = `+90555${String(run % 1e5).padStart(5, '0')}${String(phones).padStart(2, '0')}`;
   const app = initializeApp({ apiKey: 'demo', projectId: 'demo-ruyavip' }, name);
   const db = getFirestore(app);
   connectFirestoreEmulator(db, '127.0.0.1', 8080);
@@ -28,9 +36,10 @@ const client = async (name) => {
   if (name !== 'anon') {
     const auth = getAuth(app);
     connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
-    uid = (await createUserWithEmailAndPassword(auth, email, 'test1234')).user.uid;
+    await makeUser({ email, phoneNumber: phone });
+    uid = (await signInWithEmailAndPassword(auth, email, 'test1234')).user.uid;
   }
-  return { db, uid, email };
+  return { db, uid, email, phone };
 };
 const denied = (promise) => assert.rejects(promise, { code: 'permission-denied' });
 
@@ -46,13 +55,18 @@ const setBilling = (id, plan, seats, days) => serverSet(`billing/${id}`, {
   plan: { stringValue: plan }, seats: { integerValue: seats }, validUntil: { timestampValue: inDays(days).toISOString() }
 });
 
-const createInst = (c, id, { inst = {}, bill = {}, skipBill } = {}) => {
+/** Firma okulu satar, kurucu davetle açar */
+const createInst = async (c, id, { inst = {}, bill = {}, invited = {} } = {}) => {
+  const sale = writeBatch(firma.db);
+  sale.set(doc(firma.db, 'billing', id), { plan: 'trial', seats: 50, activeIds: [], validUntil: inDays(14), ...bill });
+  sale.set(doc(firma.db, 'ownerInvites', id), { institutionId: id, institutionName: 'Test', name: 'K', email: c.email, phone: c.phone, expiresAt: inDays(7), ...invited });
+  await sale.commit();
   const b = writeBatch(c.db);
   b.set(doc(c.db, 'institutions', id), {
     name: 'Test', classes: ['A', 'B'], memberIds: [c.uid],
-    members: { [c.uid]: { role: 'owner', classes: [], name: 'K', email: c.email } }, ...inst
+    members: { [c.uid]: { role: 'owner', classes: [], name: 'K', email: c.email, invite: id } }, ...inst
   });
-  if (!skipBill) b.set(doc(c.db, 'billing', id), { plan: 'trial', seats: 50, activeIds: [], validUntil: inDays(14), ...bill });
+  b.delete(doc(c.db, 'ownerInvites', id));
   return b.commit();
 };
 const TEACH = { students: 'view', allergies: 'view', attendance: 'edit', dailyReports: 'edit', announcements: 'view', foodMenus: 'view' };
@@ -60,7 +74,7 @@ const ALL = { students: 'edit', allergies: 'view', attendance: 'edit', dailyRepo
 const MANAGER = { role: 'manager', classes: [], job: 'Müdür', allClasses: true, perms: ALL };
 const TEACHER = { role: 'teacher', classes: ['A'], job: 'Öğretmen', allClasses: false, perms: TEACH };
 const invite = (c, id, code, who, extra = {}) => setDoc(doc(c.db, `institutions/${id}/invites/${code}`), {
-  ...TEACHER, email: who.email, name: 'N', institutionName: 'Test', expiresAt: inDays(7), ...extra
+  ...TEACHER, email: who.email, phone: who.phone, name: 'N', institutionName: 'Test', expiresAt: inDays(7), ...extra
 });
 const join = (c, id, code, extra = {}, keepInvite) => {
   const b = writeBatch(c.db);
@@ -85,8 +99,11 @@ const member = (c, id, uid, data) => updateDoc(doc(c.db, 'institutions', id), da
   : { [`members.${uid}`]: deleteField(), memberIds: arrayRemove(uid), lastChange: uid });
 
 const I = `inst${run}`;
-let owner, manager, teacher, other, anon, late;
+let owner, manager, teacher, other, anon, late, firma;
 before(async () => {
+  await makeUser({ localId: FIRM_ADMINS[0], email: 'firma@test.local' });
+  firma = await client('firma-hesabi');
+  await signInWithEmailAndPassword(getAuth(apps.at(-1)[0]), 'firma@test.local', 'test1234');
   [owner, manager, teacher, other, anon, late] = await Promise.all(['owner', 'manager', 'teacher', 'other', 'anon', 'late'].map(client));
   await createInst(owner, I);
   await invite(owner, I, 'm1', manager, MANAGER);
@@ -261,17 +278,11 @@ test('yetki devri: yalnızca devredilen görevde ve otomatik yetki sınırında'
 });
 
 test('firma: okulu açar, paketi yönetir, okul kayıtlarını göremez', async () => {
-  // Sabit kimlikli firma hesabı (emülatör yönetici yazması)
-  await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/demo-ruyavip/accounts', {
-    method: 'POST', headers: { Authorization: 'Bearer owner', 'content-type': 'application/json' },
-    body: JSON.stringify({ localId: FIRM_ADMINS[0], email: 'firma@test.local', password: 'test1234' })
-  });
-  const firm = await client('firma-gecici');
-  await signInWithEmailAndPassword(getAuth(apps.at(-1)[0]), 'firma@test.local', 'test1234');
+  const firm = firma;
   const [boss, thief] = await Promise.all(['f-kurucu', 'f-yabanci'].map(client));
   const id = 'satilan';
   const plan = { plan: 'yearly', seats: 30, activeIds: [], validUntil: inDays(365) };
-  const inv = { institutionId: id, institutionName: 'Rüya', name: 'B', email: boss.email, expiresAt: inDays(7) };
+  const inv = { institutionId: id, institutionName: 'Rüya', name: 'B', email: boss.email, phone: boss.phone, expiresAt: inDays(7) };
   const sell = (c, bill = {}) => {
     const b = writeBatch(c.db);
     b.set(doc(c.db, 'customers', id), { name: 'Rüya', ownerName: 'B', ownerEmail: boss.email, source: 'sale' });
@@ -291,7 +302,6 @@ test('firma: okulu açar, paketi yönetir, okul kayıtlarını göremez', async 
     return b.commit();
   };
   await denied(open(thief)); // başkasının e-postasına gönderilmiş
-  await denied(createInst(thief, id)); // paketi hazır okulu davetsiz kimse sahiplenemez
   await denied(setDoc(doc(thief.db, 'institutions', id), { name: 'Rüya', classes: [], memberIds: [thief.uid], members: { [thief.uid]: { role: 'owner', classes: [], name: 'x', email: thief.email } } }));
   await denied(open(boss, { name: 'Başka' }));
   await denied(open(boss, { keep: true }));
@@ -368,19 +378,6 @@ test('firma: okulu açar, paketi yönetir, okul kayıtlarını göremez', async 
   await denied(readChat(firm));
   await denied(chat(boundFirm, 'firm'));
   await denied(chat(owner, 'school'));
-
-  // denemeyi kendi açan kurucunun kartı
-  const trial = (c, tid, card = {}) => {
-    const b = writeBatch(c.db);
-    b.set(doc(c.db, 'institutions', tid), { name: 'Deneme', classes: [], memberIds: [c.uid], members: { [c.uid]: { role: 'owner', classes: [], name: 'K', email: c.email } } });
-    b.set(doc(c.db, 'billing', tid), { plan: 'trial', seats: 50, activeIds: [], validUntil: inDays(14) });
-    b.set(doc(c.db, 'customers', tid), { name: 'Deneme', ownerName: 'K', ownerEmail: c.email, source: 'trial', ...card });
-    return b.commit();
-  };
-  await denied(trial(thief, 'dn1', { source: 'sale' }));
-  await denied(trial(thief, 'dn1', { ownerEmail: boss.email }));
-  await trial(thief, 'dn1');
-  await denied(updateDoc(doc(thief.db, 'customers', 'dn1'), { name: 'x' }));
 });
 
 test('veli ve mesajlar: yalnız kendi çocuğu, onay zinciri, hazır bildirim', async () => {
@@ -397,7 +394,7 @@ test('veli ve mesajlar: yalnız kendi çocuğu, onay zinciri, hazır bildirim', 
   await setDoc(doc(owner.db, path('portal/config')), { name: 'Test', open: { attendance: true, announcements: true, messages: true }, inbox: '' });
   for (const s of ['sA', 'sB']) await setDoc(doc(owner.db, path(`childCards/${s}`)), { studentId: s, name: s, className: s[1] });
   const inv = (c, extra) => ({ name: 'Veli', email: c.email, relation: 'Anne', children: ['sA'], canMessage: true, ...extra });
-  const gInvite = (by, code, c, extra) => setDoc(doc(by.db, path(`guardianInvites/${code}`)), { ...inv(c, extra), institutionName: 'Test', expiresAt: inDays(7) });
+  const gInvite = (by, code, c, extra) => setDoc(doc(by.db, path(`guardianInvites/${code}`)), { ...inv(c, extra), phone: c.phone, institutionName: 'Test', expiresAt: inDays(7) });
   const accept = (c, code, extra) => {
     const b = writeBatch(c.db);
     b.set(doc(c.db, path(`guardians/${c.uid}`)), { ...inv(c), invite: code, ...extra });
@@ -548,8 +545,7 @@ test('veli ve mesajlar: yalnız kendi çocuğu, onay zinciri, hazır bildirim', 
   assert.ok(!JSON.stringify(c1).includes(mom.uid) && !JSON.stringify(c1).includes('sA') && !JSON.stringify(c1).includes('s1'));
 
   // --- veli ekranı için destek izni: firma yalnız o velinin gördüğünü okur ---
-  const firm = await client('firma-veli');
-  await signInWithEmailAndPassword(getAuth(apps.at(-1)[0]), 'firma@test.local', 'test1234');
+  const firm = firma;
   await denied(byChild(firm, 'attendance', 'sA'));
   await setDoc(doc(owner.db, 'supportAccess', I), { uid: mom.uid, kind: 'parent', name: 'Veli', institutionName: 'Test', until: inDays(1), openedAt: null });
   await byChild(firm, 'attendance', 'sA');
@@ -668,17 +664,39 @@ test('davet: yalnızca doğru e-posta, doğru yetki, tek kullanım, süresi içi
   await denied(join(late, I, 'j2'));
 });
 
-test('kurum deneme paketiyle açılır, paket uydurulamaz', async () => {
+test('kayıtlı olmayan kendi başına okul açamaz, telefonu tutmayan davet kullanamaz', async () => {
   const id = `yeni${run}`;
-  await denied(createInst(other, id, { skipBill: true }));
-  await denied(createInst(other, id, { inst: { name: '' } }));
-  await denied(createInst(other, id, { inst: { memberIds: [owner.uid] } }));
-  for (const bill of [{ seats: 500 }, { plan: 'yearly' }, { validUntil: inDays(60) }, { activeIds: ['x'] }]) await denied(createInst(other, id, { bill }));
+  const self = writeBatch(other.db);
+  self.set(doc(other.db, 'institutions', 'kendi'), { name: 'Test', classes: [], memberIds: [other.uid], members: { [other.uid]: { role: 'owner', classes: [], name: 'K', email: other.email } } });
+  self.set(doc(other.db, 'billing', 'kendi'), { plan: 'trial', seats: 50, activeIds: [], validUntil: inDays(14) });
+  await denied(self.commit());
+  await denied(createInst(other, `${id}a`, { inst: { name: '' } }));
+  await denied(createInst(other, `${id}b`, { inst: { memberIds: [owner.uid] } }));
+  await denied(createInst(other, `${id}c`, { invited: { phone: '+905550000000' } })); // telefon başka
+  await denied(createInst(other, `${id}d`, { invited: { phone: '' } }));
   await createInst(other, id);
-  await denied(createInst(other, id));
   await denied(deleteDoc(doc(other.db, 'billing', id)));
   await denied(deleteDoc(doc(other.db, 'institutions', id)));
   for (const data of [{ seats: 500 }, { validUntil: inDays(365) }, { plan: 'yearly' }]) await denied(updateDoc(doc(other.db, 'billing', id), data));
+
+  const p = await client('p-yeni');
+  await denied(invite(owner, I, 'p0', p, { phone: '0532' }));
+  await invite(owner, I, 'p1', p, { phone: '+905550000000' });
+  await denied(join(p, I, 'p1'));
+  await invite(owner, I, 'p2', p);
+  await join(p, I, 'p2');
+  await member(owner, I, p.uid, null);
+});
+
+test('kayıt anahtarı: yalnızca kendi e-posta ve telefonu için', async () => {
+  const key = (email, phone) => createHash('sha256').update(`${email}|${phone}`).digest('hex');
+  const save = (c, id, data = {}) => setDoc(doc(c.db, 'registered', id), { createdAt: serverTimestamp(), ...data });
+  await save(owner, key(owner.email, owner.phone));
+  assert.equal((await getDoc(doc(anon.db, 'registered', key(owner.email, owner.phone)))).exists(), true);
+  await denied(save(other, key(owner.email, owner.phone)));
+  await denied(save(other, key(other.email, owner.phone)));
+  await denied(save(other, key(other.email, other.phone), { not: 'x' }));
+  await denied(getDocs(collection(other.db, 'registered')));
 });
 
 test('öğrenci hakkı aşılamaz', async () => {

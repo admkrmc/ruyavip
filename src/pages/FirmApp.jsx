@@ -15,7 +15,7 @@ import { useLive } from '../hooks/useLive';
 import { commitBatch, newId } from '../services/firestore';
 import { PACK_SIZE, YEARLY_PRICE, billingStatus, extendYear } from '../utils/billing';
 import { addDays, formatDate, formatDateInput } from '../utils/dateHelpers';
-import { byName, matches, money, openWhatsApp } from '../utils/helpers';
+import { byName, matches, money, openWhatsApp, toE164 } from '../utils/helpers';
 import { validators } from '../utils/validation';
 import logo from '../assets/logo.svg';
 
@@ -25,6 +25,7 @@ const SCHEMA = {
   name: [validators.required('Okul adını yazın')],
   ownerName: [validators.required('Kurucunun adını yazın')],
   ownerEmail: [validators.required('Kurucu bu e-posta ile giriş yapacak'), validators.email()],
+  phone: [validators.required('Şifre oluşturma kodu bu telefona gider'), validators.phone()],
   validUntil: [validators.required('Bitiş tarihini seçin')]
 };
 const fail = (userMessage) => { throw Object.assign(new Error('form'), { userMessage }); };
@@ -76,7 +77,7 @@ const SchoolModal = ({ school, onClose, onSave }) => {
         <Input label="Okul adı" maxLength={100} {...field('name')} required />
         <Input label="Şehir" maxLength={60} {...field('city')} />
         <Input label="Kurucu adı soyadı" maxLength={100} {...field('ownerName')} required />
-        <Input label="Kurucu telefonu" type="tel" {...field('phone')} />
+        <Input label="Kurucu telefonu" type="tel" placeholder="0532 111 2233" {...field('phone')} required />
         <Input label="Kurucu e-postası" type="email" readOnly={emailLocked} placeholder="Bu adresle giriş yapacak" {...field('ownerEmail')} required />
         <Input label="Kullanım bitişi" type="date" {...field('validUntil')} required />
       </div>
@@ -113,7 +114,7 @@ const FirmApp = () => {
   const link = (invite) => `${window.location.origin}/kurucu-davet/${invite.id}`;
   const inviteOp = (institutionId, info) => ({
     type: 'set', path: 'ownerInvites', id: newId('ownerInvites'),
-    data: { institutionId, institutionName: info.name, name: info.ownerName, email: info.ownerEmail, expiresAt: addDays(new Date(), INVITE_DAYS) }
+    data: { institutionId, institutionName: info.name, name: info.ownerName, email: info.ownerEmail, phone: toE164(info.phone), expiresAt: addDays(new Date(), INVITE_DAYS) }
   });
 
   const save = async ({ info, plan }) => {
@@ -133,7 +134,7 @@ const FirmApp = () => {
       { type: 'set', path: 'customers', id: editing.id, data: { ...info, source: 'sale' } },
       { type: 'update', path: 'billing', id: editing.id, data: plan },
       // Bekleyen bağlantı eski ad veya e-postayla kalmasın
-      ...(waiting && (waiting.email !== info.ownerEmail || waiting.institutionName !== info.name || waiting.name !== info.ownerName)
+      ...(waiting && (waiting.email !== info.ownerEmail || waiting.institutionName !== info.name || waiting.name !== info.ownerName || waiting.phone !== toE164(info.phone))
         ? [{ type: 'delete', path: 'ownerInvites', id: waiting.id }, inviteOp(editing.id, info)] : [])
     ]);
   };
@@ -160,6 +161,7 @@ const FirmApp = () => {
           <p className="flex items-center gap-2 text-lg font-bold text-primary-800"><img src={logo} alt="" className="w-10 h-10" /><BrandName /> <Badge tone="purple">Firma</Badge></p>
           <div className="flex items-center gap-2 text-sm">
             <span className="hidden sm:inline text-gray-600">{currentUser.displayName || currentUser.email}</span>
+            {!currentUser.phoneNumber && <Link to="/telefon" className="px-3 py-2 rounded-lg text-primary-700 hover:bg-primary-50">Telefonumu Doğrula</Link>}
             <button onClick={signOut} className="flex items-center gap-1 px-3 py-2 rounded-lg text-red-600 hover:bg-red-50"><LogOut size={18} /> Çıkış Yap</button>
           </div>
         </div>

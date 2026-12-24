@@ -59,7 +59,7 @@ const StaffManagement = () => {
     const found = email && Object.entries(currentInstitution.members).find(([, m]) => m.email === email && m.role !== 'owner');
     return found ? { uid: found[0], ...found[1] } : null;
   };
-  const invitee = (person) => ({ name: person.name, email: person.email, job: person.role, classes: person.assignedClasses });
+  const invitee = (person) => ({ name: person.name, email: person.email, phone: person.phone, job: person.role, classes: person.assignedClasses });
   const askClose = (account, reason) => confirm({
     title: 'Uygulama Girişini Kapat', confirmText: 'Evet, Kapat',
     message: `${reason} ${account.name} hâlâ uygulamaya girebiliyor. Girişi kapatılsın mı?`,

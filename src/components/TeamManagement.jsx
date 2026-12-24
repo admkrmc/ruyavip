@@ -97,7 +97,7 @@ const TeamManagement = () => {
                   </div>
                   <Button size="sm" variant="outline" icon={Copy} onClick={() => copy(i)}>Bağlantıyı Kopyala</Button>
                   <IconButton icon={MessageSquare} label="WhatsApp ile gönder" className="text-green-600 hover:bg-green-50"
-                    onClick={() => openWhatsApp('', `Merhaba ${i.name}, ${currentInstitution.name} sizi ${APP_NAME} uygulamasına davet etti. ${i.email} adresinizle katılın:\n${link(i)}`)} />
+                    onClick={() => openWhatsApp(i.phone, `Merhaba ${i.name}, ${currentInstitution.name} sizi ${APP_NAME} uygulamasına davet etti. ${i.email} adresinizle katılın:\n${link(i)}`)} />
                   <IconButton icon={Trash2} label={`${i.name} davetini iptal et`} className="text-red-600 hover:bg-red-50" onClick={() => run(() => remove(i.id))} />
                 </li>
               ))}

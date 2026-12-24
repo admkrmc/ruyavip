@@ -26,6 +26,21 @@ export const normalizePhone = (phone) => {
   return digits.length === 10 ? `90${digits}` : '';
 };
 
+/** SMS için uluslararası biçim: +905XXXXXXXXX. Cep telefonu değilse boş döner. */
+export const toE164 = (phone) => {
+  const digits = normalizePhone(phone);
+  return digits.startsWith('905') ? `+${digits}` : '';
+};
+/** Ekranda tamamı görünmesin: 05•• ••• 22 33 */
+export const maskPhone = (phone) => `05•• ••• ${phone.slice(-4, -2)} ${phone.slice(-2)}`;
+
+/** Kayıt anahtarı: e-posta ve telefonun ikisini de bilmeyen kişi kimin kayıtlı olduğunu öğrenemez (firestore.rules ile aynı). */
+export const contactKey = async (email, phone) => {
+  const bytes = new TextEncoder().encode(`${email.trim().toLowerCase()}|${phone}`);
+  const hash = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('');
+};
+
 /** Mesajı hazır yazılmış olarak WhatsApp'ta açar; göndermeyi kullanıcı yapar. */
 export const openWhatsApp = (phone, text = '') => {
   if (blocked()) return;

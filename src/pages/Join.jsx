@@ -3,17 +3,17 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { getById } from '../services/firestore';
 import { Button } from '../components/ui/Button';
-import { AuthForm, AuthLayout } from './Login';
+import InviteAccount from '../components/InviteAccount';
+import { AuthLayout } from './Login';
 import { ROLES } from '../utils/roles';
 import { errorMessage } from '../utils/errors';
 
 /** Davet bağlantısı: /davet/{kurum}/{kod} */
 const Join = () => {
   const { institutionId, code } = useParams();
-  const { currentUser, loading, joinInstitution, signOut } = useAuth();
+  const { loading, joinInstitution } = useAuth();
   const navigate = useNavigate();
   const [invite, setInvite] = useState(undefined); // undefined: yükleniyor, null: geçersiz
-  const [isNew, setIsNew] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -54,30 +54,13 @@ const Join = () => {
     </p>
   );
 
-  if (!currentUser) {
-    return (
-      <AuthLayout subtitle="Kuruma katılın">
-        {intro}
-        <AuthForm key={isNew} isNew={isNew} invite={invite} />
-        <button type="button" onClick={() => setIsNew(!isNew)} className="mt-6 w-full text-center text-sm font-semibold text-primary-600">
-          {isNew ? 'Bu e-posta ile hesabım var, giriş yapayım' : 'Hesabım yok, oluşturayım'}
-        </button>
-      </AuthLayout>
-    );
-  }
-  if (currentUser.email.toLowerCase() !== invite.email) {
-    return (
-      <AuthLayout subtitle="Farklı bir hesaptasınız">
-        <p className="mb-6 text-gray-700">Davet {invite.email} adresine gönderildi, siz {currentUser.email} ile giriş yaptınız.</p>
-        <Button onClick={signOut} className="w-full">Çıkış Yap ve Devam Et</Button>
-      </AuthLayout>
-    );
-  }
   return (
-    <AuthLayout subtitle="Son adım">
+    <AuthLayout subtitle="Kuruma katılın">
       {intro}
-      {alert}
-      <Button size="lg" loading={saving} onClick={join} className="w-full">Kuruma Katıl</Button>
+      <InviteAccount invite={invite}>
+        {alert}
+        <Button size="lg" loading={saving} onClick={join} className="w-full">Kuruma Katıl</Button>
+      </InviteAccount>
     </AuthLayout>
   );
 };
