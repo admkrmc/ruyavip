@@ -5,6 +5,7 @@ import { AlertCircle } from 'lucide-react';
 import { Input } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
 import { errorMessage } from '../utils/errors';
+import { PHONE_CODE } from '../verification';
 import { BrandName } from '../components/ui/BrandName';
 import { APP_MEANING, APP_SLOGAN } from '../brand';
 import logo from '../assets/logo.svg';
@@ -77,7 +78,7 @@ const Login = () => {
   return (
     <AuthLayout subtitle={APP_MEANING}>
       <AuthForm />
-      <p className="mt-6 pt-6 border-t border-gray-200 text-center text-sm text-gray-600">İlk kez mi giriyorsunuz? Size gönderilen davet bağlantısını açın, telefonunuza gelen kodla şifrenizi oluşturun.</p>
+      <p className="mt-6 pt-6 border-t border-gray-200 text-center text-sm text-gray-600">İlk kez mi giriyorsunuz? Size gönderilen davet bağlantısını açın, {PHONE_CODE ? 'telefonunuza gelen kodla şifrenizi' : 'şifrenizi'} oluşturun.</p>
     </AuthLayout>
   );
 };

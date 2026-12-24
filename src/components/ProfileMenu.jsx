@@ -1,5 +1,6 @@
 import React from 'react';
 import { useAuth } from '../contexts/AuthContext';
+import { PHONE_CODE } from '../verification';
 import { Link } from 'react-router-dom';
 import { Baby, Building2, Check, LogOut, Settings, Smartphone } from 'lucide-react';
 
@@ -26,7 +27,7 @@ const ProfileMenu = ({ onClose, onOpenSettings }) => {
           </div>
         </div>
         <div className="p-2">
-          {!currentUser.phoneNumber && <Link to="/telefon" className="w-full flex items-center gap-2 px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg"><Smartphone className="w-5 h-5" /> Telefonumu Doğrula</Link>}
+          {PHONE_CODE && !currentUser.phoneNumber && <Link to="/telefon" className="w-full flex items-center gap-2 px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg"><Smartphone className="w-5 h-5" /> Telefonumu Doğrula</Link>}
           {userProfile?.guardianOf?.length > 0 && <Link to="/veli" className="w-full flex items-center gap-2 px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg"><Baby className="w-5 h-5" /> Veli Ekranım</Link>}
           {canEdit('settings') && <button onClick={() => { onOpenSettings(); onClose(); }} className="w-full flex items-center gap-2 px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg">
             <Settings className="w-5 h-5" /> Kurum Ayarları

@@ -1,4 +1,7 @@
 // Çalıştırma: node --test tests/permissions.test.js
+import { readFileSync } from 'node:fs';
+import { FIRM_ADMINS } from '../src/firm.js';
+import { PHONE_CODE } from '../src/verification.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DELEGABLE_JOBS, JOB_NAMES, MODULES, allows, canManage, checkAccess, delegation, grantable, limitedAccess, jobAccess, jobRole, memberAccess, setLevel } from '../src/utils/permissions.js';
@@ -71,4 +74,10 @@ test('üye yetkileri: kurucu her şey, yabancı hiçbir şey', () => {
   assert.ok(!allows(memberAccess({ role: 'manager', perms: { payments: 'none' } }), 'payments'));
   assert.equal(jobRole('Müdür'), 'manager');
   assert.equal(jobRole('Aşçı'), 'teacher');
+});
+
+test('kurallardaki firma hesapları ve telefon onayı ayarı uygulamayla aynı', () => {
+  const rules = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
+  assert.deepEqual([...rules.match(/request\.auth\.uid in \[([^\]]+)\]/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]), FIRM_ADMINS);
+  assert.equal(rules.match(/function phoneCodeOn\(\) \{ return (\w+); \}/)[1], String(PHONE_CODE));
 });

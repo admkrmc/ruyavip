@@ -5,6 +5,7 @@ import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { useAuth } from '../contexts/AuthContext';
 import { toE164 } from '../utils/helpers';
+import { PHONE_CODE } from '../verification';
 import { AuthLayout } from './Login';
 
 /** Telefonu olmayan eski hesap telefonunu bağlar; şifresini ancak bundan sonra sıfırlayabilir. */
@@ -15,7 +16,7 @@ const AddPhone = () => {
   const [chosen, setChosen] = useState('');
   const [error, setError] = useState('');
   if (loading) return <AuthLayout subtitle="Yükleniyor..." />;
-  if (!currentUser?.email || (currentUser.phoneNumber && !chosen)) return <Navigate to="/dashboard" replace />;
+  if (!PHONE_CODE || !currentUser?.email || (currentUser.phoneNumber && !chosen)) return <Navigate to="/dashboard" replace />;
   const next = (e) => {
     e.preventDefault();
     if (toE164(phone)) setChosen(toE164(phone));

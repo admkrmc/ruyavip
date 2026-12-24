@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
-  signInWithEmailAndPassword, updateProfile, signOut, onAuthStateChanged, updatePassword, deleteUser,
+  signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, updateProfile, signOut, onAuthStateChanged, updatePassword, deleteUser,
   EmailAuthProvider, linkWithCredential, RecaptchaVerifier, signInWithPhoneNumber, linkWithPhoneNumber
 } from 'firebase/auth';
 import { auth } from '../firebase/config';
@@ -8,6 +8,7 @@ import * as service from '../services/firestore';
 import { byName, contactKey } from '../utils/helpers';
 import { allows, canManage, managedJobs, memberAccess } from '../utils/permissions';
 import { isFirmAdmin } from '../firm';
+import { PHONE_CODE } from '../verification';
 import { errorMessage } from '../utils/errors';
 import { assertWritable } from '../utils/viewOnly';
 import { billingStatus } from '../utils/billing';
@@ -139,8 +140,13 @@ export const AuthProvider = ({ children }) => {
     const { email, phoneNumber } = auth.currentUser;
     await service.set('registered', await contactKey(email, phoneNumber), {});
   };
-  /** Telefonu doğrulanmış kişinin e-posta ve şifresini oluşturur. */
+  /** Davetli kişinin e-posta ve şifresini oluşturur; telefon onayı açıksa telefonu önceden doğrulanmıştır. */
   const finishAccount = async ({ name, email, password }) => {
+    if (!PHONE_CODE) {
+      const { user: created } = await createUserWithEmailAndPassword(auth, email, password);
+      await updateProfile(created, { displayName: name.trim() });
+      return;
+    }
     const user = auth.currentUser;
     try {
       await linkWithCredential(user, EmailAuthProvider.credential(email, password));
@@ -227,6 +233,7 @@ export const AuthProvider = ({ children }) => {
     confirmOwner,
     changePassword: (password) => updatePassword(auth.currentUser, password),
     signIn: (email, password) => signInWithEmailAndPassword(auth, email.trim(), password),
+    sendResetEmail: (email) => sendPasswordResetEmail(auth, email.trim()),
     signOut: () => signOut(auth),
     switchInstitution,
     updateInstitution: (id, data) => service.update('institutions', id, data)

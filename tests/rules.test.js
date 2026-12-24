@@ -2,6 +2,7 @@
 // Çalıştırma: npm run test:rules (Java 11+ gerekir)
 import { compose, deliverPatch, forwardPatch, hiddenDelivery, returnPatch, seenPatch, superiorOf } from '../src/utils/messaging.js';
 import { FIRM_ADMINS } from '../src/firm.js';
+import { PHONE_CODE } from '../src/verification.js';
 import { test, after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -672,7 +673,7 @@ test('kayıtlı olmayan kendi başına okul açamaz, telefonu tutmayan davet kul
   await denied(self.commit());
   await denied(createInst(other, `${id}a`, { inst: { name: '' } }));
   await denied(createInst(other, `${id}b`, { inst: { memberIds: [owner.uid] } }));
-  await denied(createInst(other, `${id}c`, { invited: { phone: '+905550000000' } })); // telefon başka
+  if (PHONE_CODE) await denied(createInst(other, `${id}c`, { invited: { phone: '+905550000000' } })); // telefon başka
   await denied(createInst(other, `${id}d`, { invited: { phone: '' } }));
   await createInst(other, id);
   await denied(deleteDoc(doc(other.db, 'billing', id)));
@@ -682,7 +683,7 @@ test('kayıtlı olmayan kendi başına okul açamaz, telefonu tutmayan davet kul
   const p = await client('p-yeni');
   await denied(invite(owner, I, 'p0', p, { phone: '0532' }));
   await invite(owner, I, 'p1', p, { phone: '+905550000000' });
-  await denied(join(p, I, 'p1'));
+  if (PHONE_CODE) await denied(join(p, I, 'p1'));
   await invite(owner, I, 'p2', p);
   await join(p, I, 'p2');
   await member(owner, I, p.uid, null);

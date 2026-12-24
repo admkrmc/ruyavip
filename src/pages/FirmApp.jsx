@@ -9,6 +9,7 @@ import { Input, TextArea } from '../components/ui/Input';
 import { Badge, DataState, IconButton, PageHeader, StatTiles } from '../components/ui/Page';
 import { APP_NAME } from '../brand';
 import { useAuth } from '../contexts/AuthContext';
+import { PHONE_CODE } from '../verification';
 import { useDialog } from '../hooks/useDialog';
 import { useForm } from '../hooks/useForm';
 import { useLive } from '../hooks/useLive';
@@ -161,7 +162,7 @@ const FirmApp = () => {
           <p className="flex items-center gap-2 text-lg font-bold text-primary-800"><img src={logo} alt="" className="w-10 h-10" /><BrandName /> <Badge tone="purple">Firma</Badge></p>
           <div className="flex items-center gap-2 text-sm">
             <span className="hidden sm:inline text-gray-600">{currentUser.displayName || currentUser.email}</span>
-            {!currentUser.phoneNumber && <Link to="/telefon" className="px-3 py-2 rounded-lg text-primary-700 hover:bg-primary-50">Telefonumu Doğrula</Link>}
+            {PHONE_CODE && !currentUser.phoneNumber && <Link to="/telefon" className="px-3 py-2 rounded-lg text-primary-700 hover:bg-primary-50">Telefonumu Doğrula</Link>}
             <button onClick={signOut} className="flex items-center gap-1 px-3 py-2 rounded-lg text-red-600 hover:bg-red-50"><LogOut size={18} /> Çıkış Yap</button>
           </div>
         </div>

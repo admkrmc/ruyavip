@@ -115,8 +115,11 @@ service cloud.firestore {
 
     // Şifre oluşturma ve sıfırlama telefona gelen kodla yapılır; jetonda doğrulanmış telefon bulunur.
     // Davet yalnızca içindeki e-posta VE telefonla doğrulanmış hesapla kullanılabilir.
+    // Telefon onayı gerçek yayına kadar beklemede: src/verification.js PHONE_CODE ile aynı olmalı.
+    function phoneCodeOn() { return false; }
     function verifiedFor(invite) {
-      return invite.email == request.auth.token.email && invite.phone == request.auth.token.phone_number;
+      return invite.email == request.auth.token.email
+        && (!phoneCodeOn() || invite.phone == request.auth.token.phone_number);
     }
     function validPhone(d) { return d.phone is string && d.phone.matches('[+][1-9][0-9]{7,14}'); }
 
@@ -131,7 +134,7 @@ service cloud.firestore {
     // --- Firma (ürünü satan) ---
     // Okulların paketini ve süresini yönetir; okul kayıtlarını (institutions altı) okuyamaz.
     // Liste src/firm.js ile aynı olmalıdır.
-    function isFirm() { return signedIn() && request.auth.uid in ['firma-yonetici']; }
+    function isFirm() { return signedIn() && request.auth.uid in ['NuYSpqd67Og1flcFI2INx7IdlnI3']; }
 
     // Müşteri kartı
     match /customers/{institutionId} {

@@ -5,6 +5,7 @@ import { Input } from './ui/Input';
 import { useAuth } from '../contexts/AuthContext';
 import { AuthForm } from '../pages/Login';
 import { errorMessage } from '../utils/errors';
+import { PHONE_CODE } from '../verification';
 
 const PasswordForm = ({ invite }) => {
   const { finishAccount } = useAuth();
@@ -25,7 +26,9 @@ const PasswordForm = ({ invite }) => {
   };
   return (
     <form onSubmit={submit} className="space-y-4">
-      <p className="p-3 bg-green-50 text-green-800 rounded-lg text-sm">Telefonunuz doğrulandı. Şimdi şifrenizi belirleyin.</p>
+      {PHONE_CODE
+        ? <p className="p-3 bg-green-50 text-green-800 rounded-lg text-sm">Telefonunuz doğrulandı. Şimdi şifrenizi belirleyin.</p>
+        : <p className="text-gray-700">Uygulamaya girmek için şifrenizi belirleyin.</p>}
       {error && <p role="alert" className="p-3 bg-red-50 text-red-700 rounded-lg text-sm">{error}</p>}
       <Input label="Ad Soyad" autoComplete="name" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} required />
       <Input label="E-posta" type="email" autoComplete="username" value={invite.email} readOnly />
@@ -36,18 +39,18 @@ const PasswordForm = ({ invite }) => {
 };
 
 /**
- * Davetli kişinin hesabı: önce telefona kod, sonra şifre. Davetteki e-posta ve telefonla
+ * Davetli kişinin hesabı: önce telefona kod (PHONE_CODE açıksa), sonra şifre. Davetteki e-posta ve telefonla
  * doğrulanmış hesap hazır olunca children gösterilir; aynı şartı firestore.rules da arar.
  */
 const InviteAccount = ({ invite, children }) => {
   const { currentUser: user, savePhone, signOut } = useAuth();
   const [hasAccount, setHasAccount] = useState(false);
 
-  if (!invite.phone) return <p className="text-gray-700">Bu davette telefon numarası yok. Yeni bir davet isteyin.</p>;
+  if (PHONE_CODE && !invite.phone) return <p className="text-gray-700">Bu davette telefon numarası yok. Yeni bir davet isteyin.</p>;
   if (!user) {
     return (
       <>
-        {hasAccount ? <AuthForm email={invite.email} /> : <PhoneCode phone={invite.phone} />}
+        {hasAccount ? <AuthForm email={invite.email} /> : PHONE_CODE ? <PhoneCode phone={invite.phone} /> : <PasswordForm invite={invite} />}
         <button type="button" onClick={() => setHasAccount(!hasAccount)} className="mt-6 w-full text-center text-sm font-semibold text-primary-600">
           {hasAccount ? 'Hesabım yok, oluşturayım' : 'Bu e-posta ile hesabım var, giriş yapayım'}
         </button>
@@ -55,7 +58,7 @@ const InviteAccount = ({ invite, children }) => {
     );
   }
   const otherEmail = user.email && user.email.toLowerCase() !== invite.email;
-  const otherPhone = user.phoneNumber && user.phoneNumber !== invite.phone;
+  const otherPhone = PHONE_CODE && user.phoneNumber && user.phoneNumber !== invite.phone;
   if (otherEmail || otherPhone) {
     return (
       <>
@@ -67,7 +70,7 @@ const InviteAccount = ({ invite, children }) => {
     );
   }
   if (!user.email) return <PasswordForm invite={invite} />;
-  if (!user.phoneNumber) return <PhoneCode phone={invite.phone} onVerified={savePhone} />;
+  if (PHONE_CODE && !user.phoneNumber) return <PhoneCode phone={invite.phone} onVerified={savePhone} />;
   return children;
 };
 
