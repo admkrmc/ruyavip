@@ -9,9 +9,10 @@ import { Button } from './ui/Button';
 import { FormModal } from './ui/FormModal';
 import { PageHeader } from './ui/Page';
 import { ClassListEditor } from './InstitutionForm';
+import SupportAccess from './SupportAccess';
 
 const Settings = () => {
-  const { currentInstitution, updateInstitution, createInstitution, isOwner, canView, allClasses } = useAuth();
+  const { currentInstitution, updateInstitution, createInstitution, isOwner, canView, allClasses, support } = useAuth();
   const { data: students, loading } = useFirestore('students');
   const { notify, run, dialog } = useDialog();
   const [name, setName] = useState(currentInstitution.name);
@@ -52,6 +53,8 @@ const Settings = () => {
         <p className="text-sm text-gray-500 mb-4">Değişiklikler hemen kaydedilir.</p>
         <ClassListEditor classes={currentInstitution.classes} onChange={(classes) => save({ classes })} canRemove={canRemove} />
       </Card>
+
+      {isOwner && !support && <SupportAccess />}
 
       <FormModal
         isOpen={newOpen} onClose={() => setNewOpen(false)} title="Yeni Kurum" size="sm" submitText="Oluştur"

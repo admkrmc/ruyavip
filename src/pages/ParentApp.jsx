@@ -198,7 +198,8 @@ const TABS = [
   { id: 'payments', label: 'Ödemeler', icon: CreditCard, page: Payments }
 ];
 
-const School = ({ institutionId, uid }) => {
+/** support: firmanın destek görünümü; mesajlar gösterilmez */
+export const School = ({ institutionId, uid, support = false }) => {
   const base = `institutions/${institutionId}`;
   const { notify, dialog } = useDialog();
   const guardian = useLiveDoc(`${base}/guardians`, uid);
@@ -217,7 +218,7 @@ const School = ({ institutionId, uid }) => {
   if (!child) return <DataState empty emptyText="Size bağlı aktif bir çocuk kaydı yok. Okulla görüşün." />;
 
   const { open, inbox } = config.data;
-  const tabs = TABS.filter((t) => ['today', 'messages'].includes(t.id) || open[t.id]);
+  const tabs = TABS.filter((t) => !(support && t.id === 'messages')).filter((t) => ['today', 'messages'].includes(t.id) || open[t.id]);
   const active = tabs.find((t) => t.id === tab) || tabs[0];
   const Page = active.page;
   const canWrite = guardian.data.canMessage && !!open.messages;

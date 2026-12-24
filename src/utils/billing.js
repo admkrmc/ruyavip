@@ -1,13 +1,24 @@
 /** Türkiye fiyatı ve öğrenci hakkı hesapları. Sınırları firestore.rules uygular. */
 export const YEARLY_PRICE = 390; // öğrenci başı, KDV dahil, 12 ay
 export const MIN_SEATS = 20;
+export const PACK_SIZE = 10; // satış 10'arlı pakettir; firestore.rules ile aynı olmalı
 export const TRIAL_DAYS = 14;
 export const TRIAL_SEATS = 50; // firestore.rules ile aynı olmalı
 export const GRACE_DAYS = 15; // firestore.rules ile aynı olmalı
 
 const DAY = 86400000;
 
-export const purchaseTotal = (seats) => Math.max(MIN_SEATS, Math.floor(seats) || 0) * YEARLY_PRICE;
+/** Öğrenci sayısını tam pakete yuvarlar */
+export const packedSeats = (students) => Math.max(MIN_SEATS, Math.ceil((Math.floor(students) || 0) / PACK_SIZE) * PACK_SIZE);
+export const purchaseTotal = (students) => packedSeats(students) * YEARLY_PRICE;
+
+/** Bir yıl sonrası; 29 Şubat 28 Şubat olur */
+export const extendYear = (date) => {
+  const next = new Date(date);
+  next.setFullYear(next.getFullYear() + 1);
+  if (next.getMonth() !== date.getMonth()) next.setDate(0);
+  return next;
+};
 
 /** Dönem sonuna kalan ay; başlanan ay tam sayılır (en az 1, en çok 12). */
 export const monthsLeft = (validUntil, now = new Date()) => {

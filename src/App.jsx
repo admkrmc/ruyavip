@@ -5,16 +5,20 @@ import ErrorBoundary from './components/ErrorBoundary';
 import InstitutionSetup from './components/InstitutionSetup';
 import Login from './pages/Login';
 import Join from './pages/Join';
+import FirmApp from './pages/FirmApp';
+import JoinOwner from './pages/JoinOwner';
 import JoinParent from './pages/JoinParent';
 import Dashboard from './pages/Dashboard';
 import ParentApp from './pages/ParentApp';
+import SupportView from './pages/SupportView';
 import { Button } from './components/ui/Button';
 import { BrandName } from './components/ui/BrandName';
 import logo from './assets/logo.svg';
 
-/** parent: veli ekranı (/veli). Yalnızca veli olan kişi /dashboard adresinden de buraya düşer. */
+/** parent: veli ekranı (/veli). Yalnızca veli olan kişi /dashboard adresinden de buraya düşer.
+ * Kişinin göreceği ekranı hesabı belirler: firma, veli ya da kurumdaki göreviyle personel. */
 const Main = ({ parent }) => {
-  const { currentUser, userProfile, currentInstitution, billing, loading, error, signOut } = useAuth();
+  const { currentUser, isFirm, userProfile, currentInstitution, billing, loading, error, signOut } = useAuth();
 
   const isParent = userProfile?.guardianOf?.length > 0;
   if (loading || (currentUser && !userProfile) || (currentInstitution && !billing && !error)) {
@@ -39,6 +43,7 @@ const Main = ({ parent }) => {
       </div>
     );
   }
+  if (isFirm) return <FirmApp />;
   if (isParent && (parent || !currentInstitution)) return <ParentApp />;
   if (!currentInstitution) return <InstitutionSetup />;
   // key: kurum değişince açık form ve filtreler sıfırlanır
@@ -53,6 +58,8 @@ const App = () => (
           <Route path="/login" element={<Login key="giris" />} />
           <Route path="/kayit" element={<Login key="kayit" isNew />} />
           <Route path="/davet/:institutionId/:code" element={<Join />} />
+          <Route path="/destek/:institutionId" element={<SupportView />} />
+          <Route path="/kurucu-davet/:code" element={<JoinOwner />} />
           <Route path="/veli-davet/:institutionId/:code" element={<JoinParent />} />
           <Route path="/veli" element={<Main parent />} />
           <Route path="/dashboard" element={<Main />} />

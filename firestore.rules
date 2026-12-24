@@ -25,15 +25,25 @@ service cloud.firestore {
            'payments': 'edit', 'announcements': 'edit', 'foodMenus': 'edit', 'cleaning': 'view', 'staff': 'edit', 'settings': 'edit'}
         : {'students': 'view', 'allergies': 'view', 'attendance': 'edit', 'dailyReports': 'edit', 'announcements': 'view', 'foodMenus': 'view'};
     }
-    function levelIn(members, module) {
-      return !signedIn() || !(request.auth.uid in members) ? 'none'
-        : members[request.auth.uid].role == 'owner' ? 'edit'
-        : members[request.auth.uid].get('perms', legacyPerms(members[request.auth.uid].role)).get(module, 'none');
+    function levelFor(members, uid, module) {
+      return !(uid in members) ? 'none'
+        : members[uid].role == 'owner' ? 'edit'
+        : members[uid].get('perms', legacyPerms(members[uid].role)).get(module, 'none');
     }
-    function canView(id, module) { return levelIn(get(instPath(id)).data.members, module) in ['view', 'edit']; }
+    function levelIn(members, module) { return signedIn() ? levelFor(members, request.auth.uid, module) : 'none'; }
+
+    // Destek görünümü: kurucu izin verdiği sürece firma, seçilen kişinin okuyabildiklerini okur.
+    // actor() yalnızca OKUMA kurallarında kullanılır; yazma her zaman request.auth.uid ile denetlenir, firma yazamaz.
+    function supportPath(id) { return /databases/$(database)/documents/supportAccess/$(id); }
+    function supporting(id) {
+      return isFirm() && exists(supportPath(id)) && request.time < get(supportPath(id)).data.until;
+    }
+    function actor(id) { return supporting(id) ? get(supportPath(id)).data.uid : request.auth.uid; }
+    function viewLevel(id, module) { return signedIn() ? levelFor(get(instPath(id)).data.members, actor(id), module) : 'none'; }
+    function canView(id, module) { return viewLevel(id, module) in ['view', 'edit']; }
     function canEdit(id, module) { return levelIn(get(instPath(id)).data.members, module) == 'edit'; }
     function inScope(id, className) {
-      let me = get(instPath(id)).data.members[request.auth.uid];
+      let me = get(instPath(id)).data.members[actor(id)];
       return me.role in ['owner', 'manager'] || me.get('allClasses', false) == true || className in me.classes;
     }
     function validPerms(perms) {
@@ -97,13 +107,85 @@ service cloud.firestore {
     function isGuardian(id) { return signedIn() && exists(guardianPath(id, request.auth.uid)); }
     function guardian(id) { return get(guardianPath(id, request.auth.uid)).data; }
     function myChild(id, studentId) { return isGuardian(id) && studentId in guardian(id).children; }
+    function seesChild(id, studentId) {
+      return signedIn() && exists(guardianPath(id, actor(id))) && studentId in get(guardianPath(id, actor(id))).data.children;
+    }
     function portal(id) { return exists(portalPath(id)) ? get(portalPath(id)).data : {'open': {}, 'inbox': ''}; }
     function opened(id, module) { return portal(id).open.get(module, false) == true; }
 
-    // Öğrenci hakkı. Paket, hak sayısı ve süre uygulamadan değiştirilemez;
+    // --- Firma (ürünü satan) ---
+    // Okulların paketini ve süresini yönetir; okul kayıtlarını (institutions altı) okuyamaz.
+    // Liste src/firm.js ile aynı olmalıdır.
+    function isFirm() { return signedIn() && request.auth.uid in ['firma-yonetici']; }
+
+    // Müşteri kartı. Kendi deneme kurumunu açan kurucu yalnızca ilk kartı yazar.
+    match /customers/{institutionId} {
+      allow read: if isFirm();
+      allow create, update: if isFirm() && request.resource.data.name is string && request.resource.data.name.size() <= 100;
+      allow create: if signedIn() && !exists(instPath(institutionId))
+        && roleIn(getAfter(instPath(institutionId)).data.members) == 'owner'
+        && request.resource.data.keys().hasOnly(['name', 'ownerName', 'ownerEmail', 'source', 'createdAt', 'updatedAt'])
+        && request.resource.data.name == getAfter(instPath(institutionId)).data.name
+        && request.resource.data.ownerName is string && request.resource.data.ownerName.size() <= 100
+        && request.resource.data.ownerEmail == request.auth.token.email
+        && request.resource.data.source == 'trial';
+    }
+    // Kurucunun verdiği süreli destek izni: kimin ekranı, ne zamana kadar. En çok 3 gün.
+    match /supportAccess/{institutionId} {
+      allow read: if isFirm();
+      allow get, delete: if roleOf(institutionId) == 'owner';
+      allow create, update: if roleOf(institutionId) == 'owner'
+        && request.resource.data.keys().hasOnly(['uid', 'kind', 'name', 'institutionName', 'until', 'openedAt', 'createdAt', 'updatedAt'])
+        && ((request.resource.data.kind == 'staff' && request.resource.data.uid in get(instPath(institutionId)).data.members)
+          || (request.resource.data.kind == 'parent' && exists(guardianPath(institutionId, request.resource.data.uid))))
+        && request.resource.data.until is timestamp
+        && request.resource.data.until <= request.time + duration.value(73, 'h')
+        && request.resource.data.openedAt == null;
+      // Firma yalnızca "açtım" zamanını yazar
+      allow update: if supporting(institutionId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['openedAt', 'updatedAt'])
+        && request.resource.data.openedAt == request.time;
+
+      // Firma ile kurucunun yazışması: yalnızca izin sürerken yazılır, değiştirilemez, silinemez.
+      match /chat/{messageId} {
+        allow read: if supporting(institutionId) || roleOf(institutionId) == 'owner';
+        allow create: if request.resource.data.keys().hasOnly(['from', 'uid', 'name', 'body', 'createdAt', 'updatedAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.body is string && request.resource.data.body.size() > 0 && request.resource.data.body.size() <= 1000
+          && request.resource.data.name is string && request.resource.data.name.size() <= 100
+          && request.resource.data.createdAt == request.time
+          && ((request.resource.data.from == 'firm' && supporting(institutionId))
+            || (request.resource.data.from == 'school' && roleOf(institutionId) == 'owner'
+              && request.time < get(supportPath(institutionId)).data.until));
+      }
+    }
+    // Okulun kurucuya teslim bağlantısı; tek kullanımlıktır.
+    match /ownerInvites/{code} {
+      allow get: if true;
+      allow list: if isFirm();
+      allow create: if isFirm()
+        && request.resource.data.institutionId is string && !exists(instPath(request.resource.data.institutionId))
+        && request.resource.data.email is string && request.resource.data.institutionName is string
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt <= request.time + duration.value(8, 'd');
+      allow delete: if isFirm()
+        || (signedIn() && resource.data.email == request.auth.token.email
+          && request.auth.uid in getAfter(instPath(resource.data.institutionId)).data.members);
+    }
+
+    // Öğrenci hakkı. Paket, hak sayısı ve süreyi yalnızca firma değiştirir;
     // öğrenci düzenleyebilenler yalnızca hakkı kullanan öğrencilerin listesini günceller.
     match /billing/{institutionId} {
       allow get: if isMember(institutionId);
+      allow read: if isFirm();
+      function validPlan() {
+        let d = request.resource.data;
+        return d.plan in ['trial', 'yearly'] && d.seats is int && d.seats > 0 && d.seats <= 2000 && d.seats % 10 == 0
+          && d.validUntil is timestamp && d.activeIds.size() <= d.seats;
+      }
+      allow create: if isFirm() && validPlan() && request.resource.data.activeIds == [];
+      allow update: if isFirm() && validPlan()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['plan', 'seats', 'validUntil', 'updatedAt']);
       allow create: if signedIn()
         && !exists(instPath(institutionId))
         && roleIn(getAfter(instPath(institutionId)).data.members) == 'owner'
@@ -173,12 +255,23 @@ service cloud.firestore {
           && !existsAfter(path); // davet tek kullanımlıktır
       }
 
+      function openedByInvite() {
+        let d = request.resource.data;
+        let path = /databases/$(database)/documents/ownerInvites/$(d.members[request.auth.uid].invite);
+        let invite = get(path).data;
+        return invite.institutionId == institutionId && invite.email == request.auth.token.email
+          && d.name == invite.institutionName && request.time < invite.expiresAt && !existsAfter(path);
+      }
+
       allow read: if signedIn() && request.auth.uid in resource.data.memberIds;
+      allow get: if supporting(institutionId);
       allow create: if signedIn()
         && request.resource.data.memberIds == [request.auth.uid]
         && request.resource.data.members.keys() == [request.auth.uid]
         && roleIn(request.resource.data.members) == 'owner'
         && existsAfter(billPath(institutionId))
+        // Paketi hazır okulu yalnızca firmanın davet ettiği kurucu açabilir
+        && (!exists(billPath(institutionId)) || openedByInvite())
         && validInstitution();
       allow update: if levelIn(resource.data.members, 'settings') == 'edit'
         && changed().hasOnly(['name', 'classes', 'updatedAt'])
@@ -236,7 +329,7 @@ service cloud.firestore {
       // Temizlik alanı: className boşsa ortak alandır. Görevli yalnızca kendisine atananı görür.
       match /cleaningAreas/{areaId} {
         allow read: if canView(institutionId, 'cleaning')
-          || (isMember(institutionId) && request.auth.uid in resource.data.people);
+          || ((isMember(institutionId) || supporting(institutionId)) && actor(institutionId) in resource.data.people);
         allow create, update: if canEdit(institutionId, 'cleaning') && isOpen(institutionId)
           && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 100
           && request.resource.data.className is string
@@ -254,7 +347,7 @@ service cloud.firestore {
           return d.uid == request.auth.uid && d.name == get(instPath(institutionId)).data.members[request.auth.uid].name;
         }
         allow read: if canView(institutionId, 'cleaning')
-          || (isMember(institutionId) && resource.data.uid == request.auth.uid)
+          || ((isMember(institutionId) || supporting(institutionId)) && resource.data.uid == actor(institutionId))
           || (canView(institutionId, 'attendance') && resource.data.className != '' && inScope(institutionId, resource.data.className));
         allow create: if isMember(institutionId) && isOpen(institutionId)
           && request.resource.data.keys().hasOnly(['areaId', 'areaName', 'className', 'uid', 'name', 'date', 'createdAt', 'updatedAt'])
@@ -265,7 +358,7 @@ service cloud.firestore {
 
       // Veli ekranı ayarı: hangi bölümler açık, gelen mesajı kim yönlendirir. Yalnızca kurucu değiştirir.
       match /portal/config {
-        allow get: if isMember(institutionId) || isGuardian(institutionId);
+        allow get: if isMember(institutionId) || isGuardian(institutionId) || supporting(institutionId);
         allow write: if roleOf(institutionId) == 'owner' && request.method != 'delete'
           && request.resource.data.name is string && request.resource.data.open is map
           && request.resource.data.inbox is string;
@@ -273,7 +366,7 @@ service cloud.firestore {
 
       // Çocuğun velinin görebildiği kartı: yalnızca ad ve sınıf.
       match /childCards/{studentId} {
-        allow read: if canView(institutionId, 'students') || myChild(institutionId, resource.data.studentId);
+        allow read: if canView(institutionId, 'students') || seesChild(institutionId, resource.data.studentId);
         allow create, update: if canEdit(institutionId, 'students') && inScope(institutionId, request.resource.data.className)
           && request.resource.data.studentId == studentId
           && request.resource.data.keys().hasOnly(['studentId', 'name', 'className', 'createdAt', 'updatedAt']);
@@ -292,7 +385,7 @@ service cloud.firestore {
             && request.time < invite.expiresAt
             && !existsAfter(path);
         }
-        allow get: if signedIn() && (request.auth.uid == uid || roleOf(institutionId) == 'owner');
+        allow get: if signedIn() && (actor(institutionId) == uid || roleOf(institutionId) == 'owner');
         allow list: if roleOf(institutionId) == 'owner';
         allow create: if signedIn() && request.auth.uid == uid && invited(request.resource.data);
         allow update: if roleOf(institutionId) == 'owner'
@@ -440,9 +533,9 @@ service cloud.firestore {
       // Velinin okuyabildikleri: yalnızca kendi çocuğu ve kurucunun açtığı bölümler
       match /{collection}/{docId} {
         allow read: if collection in ['attendance', 'dailyReports', 'payments']
-          && myChild(institutionId, resource.data.studentId) && opened(institutionId, collection);
-        allow read: if collection == 'foodMenus' && isGuardian(institutionId) && opened(institutionId, 'foodMenus');
-        allow read: if collection == 'announcements' && isGuardian(institutionId) && opened(institutionId, 'announcements')
+          && seesChild(institutionId, resource.data.studentId) && opened(institutionId, collection);
+        allow read: if collection == 'foodMenus' && (isGuardian(institutionId) || supporting(institutionId)) && opened(institutionId, 'foodMenus');
+        allow read: if collection == 'announcements' && (isGuardian(institutionId) || supporting(institutionId)) && opened(institutionId, 'announcements')
           && resource.data.status == 'published'
           && resource.data.targetAudience.hasAny(get(instPath(institutionId)).data.classes.concat(['Tüm Veliler']));
       }
@@ -467,7 +560,7 @@ service cloud.firestore {
 
         // Taslak duyuruları yalnızca duyuru düzenleyebilenler görür.
         allow read: if general() && canView(institutionId, module())
-          && (collection != 'announcements' || canEdit(institutionId, 'announcements') || resource.data.status == 'published');
+          && (collection != 'announcements' || viewLevel(institutionId, 'announcements') == 'edit' || resource.data.status == 'published');
         allow write: if general() && canEdit(institutionId, module()) && isOpen(institutionId);
       }
     }

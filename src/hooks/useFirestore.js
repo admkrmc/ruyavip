@@ -11,6 +11,9 @@ const MODULE_OF = { leaves: 'staff', careNotes: 'allergies', childCards: 'studen
 // Yetkisi kayda göre değişenler: neyi görebileceğini sorguyu yazan belirler (hooks/useCleaning, hooks/useMessages)
 const PER_RECORD = ['cleaningAreas', 'cleaningLogs', 'invites', 'messages'];
 
+// Firma destek görünümünde bunları okuyamaz (firestore.rules da reddeder)
+const NOT_IN_SUPPORT = ['messages', 'invites', 'guardians', 'guardianInvites'];
+
 const scoped = (options = {}, classes) => (classes
   ? { ...options, where: [...(options.where || []), ['className', 'in', classes.slice(0, 30)]] }
   : options);
@@ -21,11 +24,11 @@ const scoped = (options = {}, classes) => (classes
  * @param {Object} options - { where, orderBy, limit }; null ise hiç okunmaz
  */
 export const useFirestore = (name, options = {}) => {
-  const { currentInstitution, allClasses, myClasses, canView } = useAuth();
+  const { currentInstitution, allClasses, myClasses, canView, support } = useAuth();
   const base = `institutions/${currentInstitution.id}`;
   const path = `${base}/${name}`;
   const scopeKey = JSON.stringify(!allClasses && PER_CLASS.includes(name) ? myClasses : null);
-  const noAccess = options === null || scopeKey === '[]'
+  const noAccess = options === null || (support && NOT_IN_SUPPORT.includes(name)) || scopeKey === '[]'
     || (!PER_RECORD.includes(name) && !canView(MODULE_OF[name] || name)); // sınıfı veya yetkisi yok: boş liste
   const live = useLive(noAccess ? null : path, noAccess ? {} : scoped(options, JSON.parse(scopeKey)));
 

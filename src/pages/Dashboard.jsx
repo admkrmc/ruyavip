@@ -8,6 +8,7 @@ import NotificationBell from '../components/NotificationBell';
 import ProfileMenu from '../components/ProfileMenu';
 import { DataState } from '../components/ui/Page';
 import { BrandName } from '../components/ui/BrandName';
+import OwnerSupportChat from '../components/OwnerSupportChat';
 import UrgentAlerts from '../components/UrgentAlerts';
 import { useMessages } from '../hooks/useMessages';
 import { useMyAreas } from '../hooks/useCleaning';
@@ -46,7 +47,7 @@ const usageNotice = ({ trial, closed, inGrace, daysLeft, closesAt }) => {
 };
 
 const Dashboard = () => {
-  const { currentUser, userProfile, currentInstitution, isOwner, managedJobs, canView, myClasses, billing } = useAuth();
+  const { currentUser, userProfile, currentInstitution, isOwner, managedJobs, canView, myClasses, billing, support } = useAuth();
   const [selected, setActive] = useState(null);
   const { areas: myAreas, isCleaner } = useMyAreas();
   const inbox = useMessages();
@@ -54,13 +55,14 @@ const Dashboard = () => {
   const [menuOpen, setMenuOpen] = useState(false); // yalnızca mobil
 
   const navigate = (id) => { setActive(id); setMenuOpen(false); };
-  const menu = MENU.filter((m) => !m.module || canView(m.module) || (m.id === 'cleaning' && (isCleaner || myAreas.length > 0)) || (m.id === 'team' && managedJobs.length > 0));
+  const menu = MENU.filter((m) => !(support && m.id === 'messages')).filter((m) => !m.module || canView(m.module) || (m.id === 'cleaning' && (isCleaner || myAreas.length > 0)) || (m.id === 'team' && managedJobs.length > 0));
   const { id: active, page: Page } = menu.find((m) => m.id === (selected || (isCleaner && 'cleaning'))) || menu[0];
   const displayName = [userProfile?.firstName, userProfile?.lastName].filter(Boolean).join(' ') || currentUser.displayName || currentUser.email;
   const notice = usageNotice(billing);
 
   return (
     <div className="flex h-screen bg-gray-50">
+      {isOwner && !support && <OwnerSupportChat />}
       {menuOpen && <div className="fixed inset-0 z-30 bg-black/50 lg:hidden" onClick={() => setMenuOpen(false)} />}
 
       <aside className={`fixed lg:static inset-y-0 left-0 z-40 w-64 bg-white border-r border-gray-200 flex flex-col transition-transform lg:translate-x-0 lg:visible ${menuOpen ? 'translate-x-0' : '-translate-x-full invisible'}`}>

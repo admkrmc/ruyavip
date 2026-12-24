@@ -1,4 +1,10 @@
 import { formatDateInput } from './dateHelpers';
+import { VIEW_ONLY_TEXT, isViewOnly } from './viewOnly';
+
+const blocked = () => {
+  if (isViewOnly()) window.alert(VIEW_ONLY_TEXT);
+  return isViewOnly();
+};
 
 /** Bugünün yerel tarihi (toISOString gece yarısından sonra önceki günü verir) */
 export const today = () => formatDateInput(new Date());
@@ -21,8 +27,10 @@ export const normalizePhone = (phone) => {
 };
 
 /** Mesajı hazır yazılmış olarak WhatsApp'ta açar; göndermeyi kullanıcı yapar. */
-export const openWhatsApp = (phone, text = '') =>
+export const openWhatsApp = (phone, text = '') => {
+  if (blocked()) return;
   window.open(`https://wa.me/${normalizePhone(phone)}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+};
 
 const csvCell = (value) => {
   let s = String(value ?? '');
@@ -32,6 +40,7 @@ const csvCell = (value) => {
 
 /** Türkçe Excel'in doğrudan açtığı CSV (BOM + noktalı virgül) */
 export const downloadCsv = (filename, headers, rows) => {
+  if (blocked()) return;
   const csv = [headers, ...rows].map((r) => r.map(csvCell).join(';')).join('\r\n');
   const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }));
   const a = document.createElement('a');

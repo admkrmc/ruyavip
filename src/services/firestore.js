@@ -9,6 +9,7 @@ import {
   query, where, orderBy, limit, onSnapshot, writeBatch, serverTimestamp, arrayUnion, arrayRemove, deleteField
 } from 'firebase/firestore';
 import { db } from '../firebase/config';
+import { assertWritable } from '../utils/viewOnly';
 
 const BATCH_SIZE = 400; // Firestore sınırı 500
 
@@ -67,7 +68,9 @@ export const listRemove = arrayRemove;
 export const removeField = deleteField;
 export const serverTime = serverTimestamp;
 
-export const create = async (path, data) => {
+/** inViewOnly: destek görünümünde de yazılabilen tek şey, destek yazışması */
+export const create = async (path, data, { inViewOnly = false } = {}) => {
+  if (!inViewOnly) assertWritable();
   const ref = await addDoc(collection(db, path), {
     ...clean(data),
     createdAt: serverTimestamp(),
@@ -77,18 +80,26 @@ export const create = async (path, data) => {
 };
 
 /** Belirli bir kimlikle yazar; belge varsa alanları birleştirir. */
-export const set = (path, id, data) =>
-  setDoc(doc(db, path, id), { ...clean(data), updatedAt: serverTimestamp() }, { merge: true });
+export const set = async (path, id, data) => {
+  assertWritable();
+  await setDoc(doc(db, path, id), { ...clean(data), updatedAt: serverTimestamp() }, { merge: true });
+};
 
-export const update = (path, id, data) =>
-  updateDoc(doc(db, path, id), { ...clean(data), updatedAt: serverTimestamp() });
+export const update = async (path, id, data) => {
+  assertWritable();
+  await updateDoc(doc(db, path, id), { ...clean(data), updatedAt: serverTimestamp() });
+};
 
-export const remove = (path, id) => deleteDoc(doc(db, path, id));
+export const remove = async (path, id) => {
+  assertWritable();
+  await deleteDoc(doc(db, path, id));
+};
 
 export const newId = (path) => doc(collection(db, path)).id;
 
 /** ops: [{ type: 'set' | 'update' | 'delete', path, id, data }] */
 export const commitBatch = async (ops) => {
+  assertWritable();
   for (let i = 0; i < ops.length; i += BATCH_SIZE) {
     const batch = writeBatch(db);
     ops.slice(i, i + BATCH_SIZE).forEach(({ type, path, id, data }) => {

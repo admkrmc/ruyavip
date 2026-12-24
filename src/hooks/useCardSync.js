@@ -29,13 +29,13 @@ const useMirror = (collection, build, students, allowed) => {
  * içindir. Yalnızca tüm öğrencileri düzenleyebilen kişide çalışır.
  */
 export const useCardSync = (students, studentsLoading) => {
-  const { canEdit, allClasses, billing, isOwner, currentInstitution } = useAuth();
-  const allowed = canEdit('students') && allClasses && !billing.closed && !studentsLoading;
+  const { canEdit, allClasses, billing, isOwner, currentInstitution, support } = useAuth();
+  const allowed = !support && canEdit('students') && allClasses && !billing.closed && !studentsLoading;
   useMirror('careNotes', careNote, students, allowed);
   useMirror('childCards', childCard, students, allowed);
 
   const { saved, savedName, savePortal } = usePortal();
-  const renamed = isOwner && saved && savedName !== currentInstitution.name;
+  const renamed = !support && isOwner && saved && savedName !== currentInstitution.name;
   useEffect(() => {
     if (renamed) savePortal().catch((err) => console.error('Veli ekranı adı eşitlenemedi', err));
     // savePortal her çizimde yenilenir; yalnızca ad değişince çalışmalı

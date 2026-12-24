@@ -1,11 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { billingStatus, extraSeatPrice, monthsLeft, purchaseTotal } from '../src/utils/billing.js';
+import { billingStatus, extendYear, extraSeatPrice, monthsLeft, purchaseTotal } from '../src/utils/billing.js';
 
 const d = (s) => new Date(`${s}T12:00:00`);
 
-test('ilk alış: en az 20 öğrenci', () => {
-  assert.equal(purchaseTotal(34), 13260);
+test('uzatma: bir yıl sonrası', () => {
+  assert.deepEqual(extendYear(d('2027-01-10')), d('2028-01-10'));
+  assert.deepEqual(extendYear(d('2028-02-29')), d('2029-02-28'));
+});
+
+test("ilk alış: 10'arlı paket, en az 20 öğrenci", () => {
+  assert.equal(purchaseTotal(34), 15600);
+  assert.equal(purchaseTotal(40), 15600);
   assert.equal(purchaseTotal(5), 7800);
   assert.equal(purchaseTotal('x'), 7800);
 });

@@ -20,7 +20,8 @@ const EMPTY = {
 const RELATIONSHIPS = toOptions(['Anne', 'Baba', 'Büyükanne', 'Büyükbaba', 'Vasi', 'Diğer']);
 
 const ParentManagement = () => {
-  const { canEdit, isOwner } = useAuth();
+  const { canEdit, isOwner: owner, support } = useAuth();
+  const isOwner = owner && !support; // veli girişleri destek görünümünde gösterilmez
   const editable = canEdit('parents');
   const { data: parents, loading, error, add, update, remove } = useFirestore('parents');
   const { data: students } = useFirestore('students');

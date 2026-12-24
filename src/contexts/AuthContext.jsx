@@ -6,7 +6,9 @@ import { auth } from '../firebase/config';
 import * as service from '../services/firestore';
 import { byName } from '../utils/helpers';
 import { allows, canManage, managedJobs, memberAccess } from '../utils/permissions';
+import { isFirmAdmin } from '../firm';
 import { errorMessage } from '../utils/errors';
+import { assertWritable } from '../utils/viewOnly';
 import { billingStatus, TRIAL_DAYS, TRIAL_SEATS } from '../utils/billing';
 
 const AuthContext = createContext();
@@ -17,6 +19,26 @@ export const useAuth = () => {
   const context = useContext(AuthContext);
   if (!context) throw new Error('useAuth must be used within AuthProvider');
   return context;
+};
+
+/** Kişinin kurumdaki görevine göre görebildikleri */
+const memberValue = (currentInstitution, uid) => {
+  const me = currentInstitution?.members[uid];
+  const access = memberAccess(me);
+  return {
+    role: me?.role,
+    isOwner: me?.role === 'owner',
+    /** Yetkisini ayarlayabildiği görevler: kurucuda hepsi, devredilen kişide seçilenler */
+    managedJobs: managedJobs(me),
+    /** Devredilen kişinin o görev için üst sınırı; kurucuda sınır yoktur */
+    grantLimit: (job) => (me?.role === 'owner' ? null : me?.manages?.[job]),
+    canManageMember: (target) => target !== uid && canManage(me, currentInstitution?.members[target]),
+    allClasses: access.allClasses,
+    /** Kişinin çalışabildiği sınıflar */
+    myClasses: access.allClasses ? currentInstitution?.classes || [] : me?.classes || [],
+    canView: (module) => allows(access, module),
+    canEdit: (module) => allows(access, module, 'edit')
+  };
 };
 
 export const AuthProvider = ({ children }) => {
@@ -104,7 +126,23 @@ export const AuthProvider = ({ children }) => {
       {
         type: 'set', path: 'billing', id,
         data: { plan: 'trial', seats: TRIAL_SEATS, activeIds: [], validUntil: new Date(Date.now() + TRIAL_DAYS * 86400000) }
-      }
+      },
+      // Firmanın müşteri listesinde görünen kart
+      { type: 'set', path: 'customers', id, data: { name: name.trim(), ownerName: displayName || email, ownerEmail: email, source: 'trial' } }
+    ]);
+    switchInstitution(id);
+  };
+
+  /** Firmanın açtığı okulu kurucu teslim alır. Paketi (billing) firma önceden yazmıştır. */
+  const openPurchased = async (code, invite, classes) => {
+    const id = invite.institutionId;
+    const { uid, displayName } = auth.currentUser;
+    await service.commitBatch([
+      {
+        type: 'set', path: 'institutions', id,
+        data: { name: invite.institutionName, classes, memberIds: [uid], members: { [uid]: { role: 'owner', classes: [], name: displayName || invite.name, email: invite.email, invite: code } } }
+      },
+      { type: 'delete', path: 'ownerInvites', id: code }
     ]);
     switchInstitution(id);
   };
@@ -137,25 +175,15 @@ export const AuthProvider = ({ children }) => {
     ? { [`members.${uid}`]: { ...currentInstitution.members[uid], ...changes }, lastChange: uid }
     : { [`members.${uid}`]: service.removeField(), memberIds: service.listRemove(uid), lastChange: uid });
 
-  const me = currentInstitution?.members[currentUser?.uid];
-  const access = memberAccess(me);
   const billingReady = billing?.id === institutionId;
 
   const value = {
-    role: me?.role,
-    isOwner: me?.role === 'owner',
-    /** Yetkisini ayarlayabildiği görevler: kurucuda hepsi, devredilen kişide seçilenler */
-    managedJobs: managedJobs(me),
-    /** Devredilen kişinin o görev için üst sınırı; kurucuda sınır yoktur */
-    grantLimit: (job) => (me?.role === 'owner' ? null : me?.manages?.[job]),
-    canManageMember: (uid) => uid !== currentUser?.uid && canManage(me, currentInstitution?.members[uid]),
-    allClasses: access.allClasses,
-    /** Kişinin çalışabildiği sınıflar */
-    myClasses: access.allClasses ? currentInstitution?.classes || [] : me?.classes || [],
-    canView: (module) => allows(access, module),
-    canEdit: (module) => allows(access, module, 'edit'),
+    ...memberValue(currentInstitution, currentUser?.uid),
     // Başka kurumun verisi geçiş anında görünmesin
     billing: billing && billingReady ? { ...billing, ...billingStatus(billing) } : null,
+    /** Ürünü satan firmanın yöneticisi */
+    isFirm: isFirmAdmin(currentUser),
+    openPurchased,
     joinInstitution,
     joinAsParent,
     changeMember,
@@ -177,5 +205,29 @@ export const AuthProvider = ({ children }) => {
     updateInstitution: (id, data) => service.update('institutions', id, data)
   };
 
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+};
+
+/** Firmanın destek görünümü: ekranlar uid kişisinin gördüğü gibi çizilir. Yazma kapalıdır (utils/viewOnly ve firestore.rules). */
+export const SupportProvider = ({ institution, billing, uid, children }) => {
+  const parent = useAuth();
+  const member = institution.members[uid];
+  const plan = { ...billing, validUntil: billing.validUntil.toDate() };
+  const value = {
+    ...parent,
+    ...memberValue(institution, uid),
+    support: true,
+    isFirm: false,
+    currentUser: { uid, email: member.email, displayName: member.name },
+    userProfile: {},
+    institutions: [institution],
+    currentInstitution: institution,
+    billing: { ...plan, ...billingStatus(plan) },
+    switchInstitution: () => {},
+    // Kişinin ekranındaki düğmeler görünür ama çalışmaz
+    changeMember: async () => assertWritable(),
+    createInstitution: async () => assertWritable(),
+    signOut: () => window.location.assign('/dashboard')
+  };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

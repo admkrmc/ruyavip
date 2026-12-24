@@ -1,10 +1,11 @@
 /* global process */
 // Çalıştırma: npm run test:rules (Java 11+ gerekir)
 import { compose, deliverPatch, forwardPatch, hiddenDelivery, returnPatch, seenPatch, superiorOf } from '../src/utils/messaging.js';
+import { FIRM_ADMINS } from '../src/firm.js';
 import { test, after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { initializeApp, deleteApp } from 'firebase/app';
-import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword } from 'firebase/auth';
+import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword } from 'firebase/auth';
 import {
   getFirestore, connectFirestoreEmulator, collection, doc, setDoc, getDoc, getDocs, updateDoc, deleteDoc,
   query, where, terminate, writeBatch, arrayUnion, arrayRemove, deleteField, serverTimestamp
@@ -259,6 +260,129 @@ test('yetki devri: yalnızca devredilen görevde ve otomatik yetki sınırında'
   await denied(member(owner, I, c.uid, rec(c, { manages: { 'Müdür': { allClasses: true, perms: ALL } } })));
 });
 
+test('firma: okulu açar, paketi yönetir, okul kayıtlarını göremez', async () => {
+  // Sabit kimlikli firma hesabı (emülatör yönetici yazması)
+  await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/demo-ruyavip/accounts', {
+    method: 'POST', headers: { Authorization: 'Bearer owner', 'content-type': 'application/json' },
+    body: JSON.stringify({ localId: FIRM_ADMINS[0], email: 'firma@test.local', password: 'test1234' })
+  });
+  const firm = await client('firma-gecici');
+  await signInWithEmailAndPassword(getAuth(apps.at(-1)[0]), 'firma@test.local', 'test1234');
+  const [boss, thief] = await Promise.all(['f-kurucu', 'f-yabanci'].map(client));
+  const id = 'satilan';
+  const plan = { plan: 'yearly', seats: 30, activeIds: [], validUntil: inDays(365) };
+  const inv = { institutionId: id, institutionName: 'Rüya', name: 'B', email: boss.email, expiresAt: inDays(7) };
+  const sell = (c, bill = {}) => {
+    const b = writeBatch(c.db);
+    b.set(doc(c.db, 'customers', id), { name: 'Rüya', ownerName: 'B', ownerEmail: boss.email, source: 'sale' });
+    b.set(doc(c.db, 'billing', id), { ...plan, ...bill });
+    b.set(doc(c.db, 'ownerInvites', 'kod'), inv);
+    return b.commit();
+  };
+  await denied(sell(thief));
+  await denied(sell(owner));
+  await denied(sell(firm, { seats: 35 })); // yalnız 10'arlı
+  await sell(firm);
+
+  const open = (c, { code = 'kod', name = 'Rüya', keep, member = {} } = {}) => {
+    const b = writeBatch(c.db);
+    b.set(doc(c.db, 'institutions', id), { name, classes: [], memberIds: [c.uid], members: { [c.uid]: { role: 'owner', classes: [], name: 'B', email: c.email, invite: code, ...member } } });
+    if (!keep) b.delete(doc(c.db, 'ownerInvites', code));
+    return b.commit();
+  };
+  await denied(open(thief)); // başkasının e-postasına gönderilmiş
+  await denied(createInst(thief, id)); // paketi hazır okulu davetsiz kimse sahiplenemez
+  await denied(setDoc(doc(thief.db, 'institutions', id), { name: 'Rüya', classes: [], memberIds: [thief.uid], members: { [thief.uid]: { role: 'owner', classes: [], name: 'x', email: thief.email } } }));
+  await denied(open(boss, { name: 'Başka' }));
+  await denied(open(boss, { keep: true }));
+  await open(boss);
+  await getDoc(doc(boss.db, 'billing', id));
+
+  // okul kendi paketini büyütemez, firma büyütür
+  await denied(updateDoc(doc(boss.db, 'billing', id), { seats: 100 }));
+  await updateDoc(doc(firm.db, 'billing', id), { seats: 40, validUntil: inDays(700) });
+  await denied(updateDoc(doc(firm.db, 'billing', id), { seats: 45 }));
+  await denied(updateDoc(doc(firm.db, 'billing', id), { activeIds: ['x'] }));
+  await denied(deleteDoc(doc(firm.db, 'billing', id)));
+  await denied(setDoc(doc(firm.db, 'ownerInvites', 'kod2'), inv)); // açılmış okul yeniden devredilemez
+  for (const c of ['customers', 'billing', 'ownerInvites']) {
+    await getDocs(collection(firm.db, c));
+    await denied(getDocs(collection(boss.db, c)));
+  }
+  // firma okulun içini göremez
+  for (const p of [`institutions/${id}`, `institutions/${I}`, `institutions/${I}/students/sA`, `institutions/${I}/messages/p1`]) await denied(getDoc(doc(firm.db, p)));
+  for (const p of ['institutions', `institutions/${id}/students`, `institutions/${id}/parents`]) await denied(getDocs(collection(firm.db, p)));
+
+  // --- destek izni: süreli, yalnızca okuma ---
+  const members = (await getDoc(doc(owner.db, 'institutions', I))).data().members;
+  const teacher = Object.keys(members).find((u) => members[u].job === 'Öğretmen' && members[u].perms && members[u].classes.join() === 'A');
+  const permit = (c, uid, extra = {}) => setDoc(doc(c.db, 'supportAccess', I), { uid, kind: 'staff', name: 'N', institutionName: 'Test', until: inDays(1), openedAt: null, ...extra });
+  const pupils = (c, ...w) => getDocs(query(collection(c.db, `institutions/${I}/students`), ...w));
+  await denied(permit(firm, owner.uid)); // firma kendine izin veremez
+  await denied(permit(manager, owner.uid));
+  await denied(permit(owner, 'olmayan'));
+  await denied(permit(owner, teacher, { until: inDays(5) }));
+  await permit(owner, teacher);
+  await denied(getDoc(doc(thief.db, 'supportAccess', I)));
+  await denied(getDoc(doc(thief.db, 'institutions', I)));
+  await updateDoc(doc(firm.db, 'supportAccess', I), { openedAt: serverTimestamp() });
+  await denied(updateDoc(doc(firm.db, 'supportAccess', I), { until: inDays(2) }));
+  await getDoc(doc(firm.db, 'institutions', I));
+  await pupils(firm, where('className', 'in', ['A']));
+  await denied(pupils(firm)); // öğretmen gibi: yalnız kendi sınıfı
+  await denied(getDocs(collection(firm.db, `institutions/${I}/payments`)));
+  await permit(owner, owner.uid);
+  await pupils(firm);
+  await getDocs(collection(firm.db, `institutions/${I}/announcements`));
+  // kurucu ekranında bile yazamaz; mesaj, davet kodu ve veli hesapları kapalı
+  for (const p of ['students/sA', 'payments/yeni', 'announcements/yeni', 'attendance/yeni', 'childCards/sA', 'cleaningAreas/yeni', 'parents/yeni']) {
+    await denied(setDoc(doc(firm.db, `institutions/${I}/${p}`), { name: 'x', className: 'A', studentId: 'sA', status: 'active', people: [] }));
+  }
+  await denied(updateDoc(doc(firm.db, 'institutions', I), { name: 'x' }));
+  await denied(getDocs(query(collection(firm.db, `institutions/${I}/messages`), where('month', 'in', ['2026-12']))));
+  for (const p of ['messages', 'invites', 'guardians', 'guardianInvites']) await denied(getDocs(collection(firm.db, `institutions/${I}/${p}`)));
+  await denied(getDocs(collection(firm.db, `institutions/${id}/students`))); // izin yalnız o okula
+  // yazışma: yalnız firma ve kurucu, herkes kendi adına
+  const chat = (c, from, extra = {}) => setDoc(doc(collection(c.db, `supportAccess/${I}/chat`)), { from, uid: c.uid, name: 'N', body: 'Merhaba', createdAt: serverTimestamp(), updatedAt: serverTimestamp(), ...extra });
+  const boundFirm = { db: firm.db, uid: FIRM_ADMINS[0] };
+  const readChat = (c) => getDocs(collection(c.db, `supportAccess/${I}/chat`));
+  await chat(boundFirm, 'firm');
+  await chat(owner, 'school');
+  await denied(chat(boundFirm, 'school'));
+  await denied(chat(owner, 'firm'));
+  await denied(chat(manager, 'school'));
+  await denied(chat(owner, 'school', { uid: 'baska' }));
+  await denied(chat(owner, 'school', { body: 'x'.repeat(1001) }));
+  await denied(readChat(manager));
+  assert.equal((await readChat(firm)).size, 2);
+  const line = (await readChat(owner)).docs[0].ref;
+  await denied(updateDoc(line, { body: 'x' }));
+  await denied(deleteDoc(line));
+  // süre dolunca ve kurucu kapatınca
+  await serverSet(`supportAccess/${I}`, { until: { timestampValue: inDays(-0.001).toISOString() } });
+  await denied(pupils(firm));
+  await permit(owner, owner.uid);
+  await pupils(firm);
+  await deleteDoc(doc(owner.db, 'supportAccess', I));
+  await denied(pupils(firm));
+  await denied(readChat(firm));
+  await denied(chat(boundFirm, 'firm'));
+  await denied(chat(owner, 'school'));
+
+  // denemeyi kendi açan kurucunun kartı
+  const trial = (c, tid, card = {}) => {
+    const b = writeBatch(c.db);
+    b.set(doc(c.db, 'institutions', tid), { name: 'Deneme', classes: [], memberIds: [c.uid], members: { [c.uid]: { role: 'owner', classes: [], name: 'K', email: c.email } } });
+    b.set(doc(c.db, 'billing', tid), { plan: 'trial', seats: 50, activeIds: [], validUntil: inDays(14) });
+    b.set(doc(c.db, 'customers', tid), { name: 'Deneme', ownerName: 'K', ownerEmail: c.email, source: 'trial', ...card });
+    return b.commit();
+  };
+  await denied(trial(thief, 'dn1', { source: 'sale' }));
+  await denied(trial(thief, 'dn1', { ownerEmail: boss.email }));
+  await trial(thief, 'dn1');
+  await denied(updateDoc(doc(thief.db, 'customers', 'dn1'), { name: 'x' }));
+});
+
 test('veli ve mesajlar: yalnız kendi çocuğu, onay zinciri, hazır bildirim', async () => {
   const path = (p) => `institutions/${I}/${p}`;
   const day = '2026-12-23';
@@ -422,6 +546,21 @@ test('veli ve mesajlar: yalnız kendi çocuğu, onay zinciri, hazır bildirim', 
   await denied(read(t, 's1'));
   const c1 = await read(t, 'c1');
   assert.ok(!JSON.stringify(c1).includes(mom.uid) && !JSON.stringify(c1).includes('sA') && !JSON.stringify(c1).includes('s1'));
+
+  // --- veli ekranı için destek izni: firma yalnız o velinin gördüğünü okur ---
+  const firm = await client('firma-veli');
+  await signInWithEmailAndPassword(getAuth(apps.at(-1)[0]), 'firma@test.local', 'test1234');
+  await denied(byChild(firm, 'attendance', 'sA'));
+  await setDoc(doc(owner.db, 'supportAccess', I), { uid: mom.uid, kind: 'parent', name: 'Veli', institutionName: 'Test', until: inDays(1), openedAt: null });
+  await byChild(firm, 'attendance', 'sA');
+  await getDoc(doc(firm.db, path(`guardians/${mom.uid}`)));
+  await denied(byChild(firm, 'attendance', 'sB'));
+  await denied(getDoc(doc(firm.db, path(`guardians/${dad.uid}`))));
+  await denied(getDocs(collection(firm.db, path('students'))));
+  await denied(inbox(firm));
+  await denied(parent(firm, 'x', { urgent: 'absent', me: { uid: firm.uid, name: 'Veli', label: 'Anne' } }));
+  await deleteDoc(doc(owner.db, 'supportAccess', I));
+  await denied(byChild(firm, 'attendance', 'sA'));
 
   // --- velinin girişi kapatılınca ---
   await deleteDoc(doc(owner.db, path(`guardians/${mom.uid}`)));
